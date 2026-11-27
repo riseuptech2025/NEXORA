@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+body {
+  background-color: #020B2D;
+  color: white;
+  overflow-x: hidden;
+}
