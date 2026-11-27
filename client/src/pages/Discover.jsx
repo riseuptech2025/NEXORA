@@ -334,7 +334,7 @@ export default function Discover() {
               const isSaved = post.saves?.includes(user?.id);
 
               return (
-                <motion.div key={post._id} variants={fadeInUp} initial="hidden" animate="visible" className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <motion.div key={post._id} variants={fadeInUp} initial="hidden" animate="visible" className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden relative isolate">
                   
                   {/* Post Header */}
                   <div className="p-4 flex items-center justify-between">
@@ -359,13 +359,21 @@ export default function Discover() {
 
                   {/* Post Media */}
                   {post.mediaUrl && post.mediaType === 'image' && (
-                    <div className="w-full max-h-96 bg-gray-100">
-                      <img src={post.mediaUrl} alt="Post Media" className="w-full h-full object-cover" />
+                    <div className="w-full max-h-96 overflow-hidden bg-gray-100">
+                      <img 
+                        src={post.mediaUrl} 
+                        alt="Post Media" 
+                        className="w-full h-full max-h-96 object-cover" 
+                      />
                     </div>
                   )}
                   {post.mediaUrl && post.mediaType === 'video' && (
-                    <div className="w-full max-h-96 bg-black">
-                      <video src={post.mediaUrl} controls className="w-full h-full" />
+                    <div className="w-full max-h-96 overflow-hidden bg-black">
+                      <video 
+                        src={post.mediaUrl} 
+                        controls 
+                        className="w-full h-full max-h-96" 
+                      />
                     </div>
                   )}
 

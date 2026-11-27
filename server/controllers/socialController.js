@@ -154,8 +154,9 @@ exports.createPost = async (req, res) => {
 
     res.status(201).json(populatedPost);
   } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  console.error("CREATE POST ERROR:", err);
+  res.status(500).json({ error: err.message });
+}
 };
 
 // --- 5. GET ALL POSTS (Feed) ---
