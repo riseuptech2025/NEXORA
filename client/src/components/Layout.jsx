@@ -5,7 +5,7 @@ import {
   Home as HomeIcon,
   Compass,
   Briefcase,
-  Wrench,
+  Bot,
   User,
   Crown,
   LogOut,
@@ -26,8 +26,8 @@ export default function Layout() {
   const navItems = [
     { icon: HomeIcon, label: 'Home', path: '/home' },
     { icon: Compass, label: 'Discover', path: '/discover' },
+    { icon: Bot, label: 'Roshy AI', path: '/roshy-ai' },
     { icon: Briefcase, label: 'Work', path: '/work' },
-    { icon: Users2Icon, label: 'Companions', path: '/Companions' },
     { icon: User, label: 'Profile', path: '/profile' },
   ];
 
