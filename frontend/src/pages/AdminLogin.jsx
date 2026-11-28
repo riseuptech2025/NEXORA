@@ -11,19 +11,21 @@ export default function AdminLogin() {
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    try {
-      const { data } = await API.post('/auth/login', form);
-      localStorage.setItem('admin_token', data.token);
-      navigate('/dashboard');
-    } catch (err) {
-      setError(err.response?.data?.error || 'Login failed');
-    } finally {
-      setLoading(false);
-    }
-  };
+  e.preventDefault();
+  setLoading(true);
+  setError('');
+  try {
+    const { data } = await API.post('/auth/login', form);
+    localStorage.setItem('admin_token', data.token);
+    localStorage.setItem('admin_role', data.admin.role);
+    localStorage.setItem('admin_name', data.admin.name);
+    navigate('/dashboard');
+  } catch (err) {
+    setError(err.response?.data?.error || 'Login failed');
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#031A4A] p-4 relative overflow-hidden">

@@ -13,6 +13,9 @@ import Notifications from './pages/Notifications';
 import Settings from './pages/Settings';
 import Network from './pages/Network';
 import Wallet from './pages/Wallet';
+import JobDetails from './pages/JobDetails';
+import Work from './pages/Work';
+import ApplyJob from './pages/ApplyJob';
 import Business from './pages/Business';
 
 function AppRoutes() {
@@ -37,13 +40,16 @@ function AppRoutes() {
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/business" element={<Business />} />
 <Route path="/settings" element={<Settings />} />
+<Route path="/work" element={<Work />} />
 <Route path="/network" element={<Network />} />
         <Route path="/profile/:id" element={<ProfileView />} /> {/* <-- Add this */}
         <Route path="/wallet" element={<Wallet />} />
+        <Route path="/job/:id/apply" element={<ApplyJob />} />
         {/* You can add more pages here easily later! */}
         {/* <Route path="/profile" element={<Profile />} /> */}
       </Route>
 
+      <Route path="/job/:id" element={<JobDetails />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

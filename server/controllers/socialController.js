@@ -1,8 +1,10 @@
 const User = require('../models/User');
 const Post = require('../models/Post');
+const Application = require('../models/Application');
 const cloudinary = require('cloudinary').v2;
 const Business = require('../models/Business');
-
+const Story = require('../models/Story'); 
+const Job = require('../models/Job'); 
 
 // Configure Cloudinary
 cloudinary.config({
@@ -434,7 +436,165 @@ exports.toggleSave = async (req, res) => {
 };
 
 
+// --- GET ALL JOBS (For Users to Browse) ---
+exports.getAllJobs = async (req, res) => {
+  try {
+    // Import Job and Business models at the top of the file if not already done
+    const Job = require('../models/Job');
+    const Business = require('../models/Business');
 
+    // Fetch jobs and populate the business details
+    const jobs = await Job.find({ status: 'Open' })
+      .populate({
+        path: 'business',
+        select: 'brandName legalName logoUrl status'
+      })
+      .sort({ createdAt: -1 });
+
+    res.status(200).json(jobs);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// --- GET SINGLE JOB DETAILS (With Related Jobs) ---
+exports.getJobDetails = async (req, res) => {
+  try {
+    const job = await Job.findById(req.params.id)
+      .populate('business', 'brandName legalName logoUrl description website fullAddress companyEmail contactNumber status')
+      .populate('comments.user', 'name');
+
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+
+    // Fetch Related Jobs (same category or same business, excluding current job)
+    const relatedJobs = await Job.find({
+      _id: { $ne: job._id },
+      status: 'Open',
+      $or: [
+        { category: job.category },
+        { business: job.business._id }
+      ]
+    })
+    .populate('business', 'brandName legalName logoUrl')
+    .limit(3);
+
+    res.status(200).json({ job, relatedJobs });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// --- TOGGLE JOB LIKE ---
+exports.toggleJobLike = async (req, res) => {
+  try {
+    const job = await Job.findById(req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+
+    const isLiked = job.likes.includes(req.userId);
+    if (isLiked) {
+      job.likes.pull(req.userId);
+    } else {
+      job.likes.push(req.userId);
+    }
+    await job.save();
+    res.status(200).json({ isLiked: !isLiked, likesCount: job.likes.length });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// --- TOGGLE JOB SAVE ---
+exports.toggleJobSave = async (req, res) => {
+  try {
+    const job = await Job.findById(req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+
+    const isSaved = job.saves.includes(req.userId);
+    if (isSaved) {
+      job.saves.pull(req.userId);
+    } else {
+      job.saves.push(req.userId);
+    }
+    await job.save();
+    res.status(200).json({ isSaved: !isSaved });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// --- ADD JOB COMMENT ---
+exports.addJobComment = async (req, res) => {
+  try {
+    const { text } = req.body;
+    if (!text) return res.status(400).json({ error: 'Comment text required' });
+
+    const job = await Job.findById(req.params.id);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+
+    job.comments.push({ user: req.userId, text });
+    await job.save();
+
+    // Populate the new comment to send back
+    const populatedJob = await Job.findById(job._id).populate('comments.user', 'name');
+    const addedComment = populatedJob.comments[populatedJob.comments.length - 1];
+
+    res.status(201).json({ comment: addedComment, commentsCount: job.comments.length });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// --- SHARE JOB ---
+exports.shareJob = async (req, res) => {
+  try {
+    const job = await Job.findByIdAndUpdate(req.params.id, { $inc: { shares: 1 } }, { new: true });
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    res.status(200).json({ sharesCount: job.shares });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+
+// --- CREATE STORY ---
+exports.createStory = async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Media is required' });
+
+    const result = await new Promise((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        { resource_type: 'auto', folder: 'nexora_stories' },
+        (error, result) => {
+          if (error) reject(error);
+          else resolve(result);
+        }
+      );
+      uploadStream.end(req.file.buffer);
+    });
+
+    const story = await Story.create({
+      author: req.userId,
+      mediaUrl: result.secure_url,
+      mediaType: result.resource_type === 'video' ? 'video' : 'image'
+    });
+
+    res.status(201).json(story);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// --- GET ACTIVE STORIES ---
+exports.getStories = async (req, res) => {
+  try {
+    const stories = await Story.find()
+      .populate('author', 'name')
+      .sort({ createdAt: -1 });
+    res.status(200).json(stories);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
 
 // --- GET BUSINESS STATUS ---
 exports.getMyBusiness = async (req, res) => {
@@ -447,6 +607,34 @@ exports.getMyBusiness = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+
+// --- SUBMIT JOB APPLICATION ---
+exports.submitApplication = async (req, res) => {
+  try {
+    const { jobId } = req.params;
+    const userId = req.userId;
+    const data = req.body;
+
+    const job = await Job.findById(jobId);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+
+    // Check if already applied
+    const existingApp = await Application.findOne({ job: jobId, applicant: userId });
+    if (existingApp) return res.status(400).json({ error: 'You have already applied for this job.' });
+
+    const application = await Application.create({
+      ...data,
+      job: jobId,
+      applicant: userId,
+      business: job.business
+    });
+
+    res.status(201).json({ success: true, application });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
 
 // --- SUBMIT BUSINESS APPLICATION ---
 exports.registerBusiness = async (req, res) => {

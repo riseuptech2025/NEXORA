@@ -2,8 +2,18 @@ const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema(
   {
-    isAdmin: { type: Boolean, default: false }, // <-- ADD THIS
-    isBlocked: { type: Boolean, default: false }, // <-- ADD THIS
+    isAdmin: { type: Boolean, default: false },
+    isBlocked: { type: Boolean, default: false },
+
+    // --- NEW: admin role ---
+    adminRole: {
+      type: String,
+      enum: ['admin', 'superadmin'],
+      default: undefined, // undefined for regular users
+    },
+    // Who created this admin (audit)
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true, minlength: 6, select: false },
@@ -15,9 +25,10 @@ const userSchema = new mongoose.Schema(
     skills: [{ type: String }],
     company: { type: String, trim: true },
     website: { type: String, trim: true },
-    referralCode: { type: String, trim: true, unique: true }, // Make unique
+    // FIX from earlier review: sparse so multiple users w/o code are OK
+    referralCode: { type: String, trim: true, unique: true, sparse: true },
     isVerified: { type: Boolean, default: false },
-    
+
     followers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     following: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     notifications: [{
@@ -25,7 +36,7 @@ const userSchema = new mongoose.Schema(
       sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       message: String,
       isRead: { type: Boolean, default: false },
-      createdAt: { type: Date, default: Date.now }
+      createdAt: { type: Date, default: Date.now },
     }],
 
     settings: {
@@ -35,11 +46,10 @@ const userSchema = new mongoose.Schema(
         comments: { type: Boolean, default: true },
         shares: { type: Boolean, default: true },
         newFollowers: { type: Boolean, default: true },
-      }
+      },
     },
-    
-    // --- NEW: COINS ---
-    coins: { type: Number, default: 0 }
+
+    coins: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

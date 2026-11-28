@@ -1,92 +1,120 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Shield, ShieldAlert, CheckCircle, XCircle, Search } from 'lucide-react';
 import API from '../lib/api';
+import { ShieldAlert, ShieldCheck, Loader2 } from 'lucide-react';
 
 export default function ManageUsers() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [error, setError] = useState('');
 
-  useEffect(() => {
+  const fetchUsers = () => {
+    setLoading(true);
+    setError('');
     API.get('/manage/users')
-      .then(res => {
-        setUsers(res.data);
-        setLoading(false);
+      .then((res) => setUsers(res.data))
+      .catch((err) => {
+        console.error('[fetchUsers]', err);
+        setError(err.response?.data?.error || err.message || 'Failed to load users');
       })
-      .catch(err => console.error(err));
-  }, []);
+      .finally(() => setLoading(false));
+  };
 
-  if (loading) return <div className="p-8 text-center text-gray-500">Loading...</div>;
+  useEffect(() => { fetchUsers(); }, []);
 
-  // Filter users by search
-  const filteredUsers = users.filter(u => 
-    u.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    u.email.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const toggleBlock = async (id, currentlyBlocked) => {
+    if (!window.confirm(`Are you sure you want to ${currentlyBlocked ? 'unblock' : 'block'} this user?`)) return;
+    try {
+      const res = await API.put(`/manage/users/${id}/block`);
+      setUsers((prev) =>
+        prev.map((u) => (u._id === id ? { ...u, isBlocked: res.data.isBlocked } : u))
+      );
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to update');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16 text-gray-400">
+        <Loader2 className="animate-spin mr-2" size={20} /> Loading users…
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-xl">
+        <p className="font-bold mb-1">Could not load users</p>
+        <p className="text-sm">{error}</p>
+        <button onClick={fetchUsers} className="mt-3 bg-red-500 text-white px-4 py-1.5 rounded-lg text-sm font-bold">
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Manage Users</h1>
-        <div className="relative w-72">
-          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input 
-            type="text" 
-            placeholder="Search by name or email..." 
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#00A3FF]"
-          />
-        </div>
-      </div>
+      <h1 className="text-2xl font-bold text-gray-900 mb-6">
+        Manage Users <span className="text-sm font-normal text-gray-400">({users.length})</span>
+      </h1>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-gray-50 text-gray-500 font-bold text-xs uppercase">
-            <tr>
-              <th className="px-6 py-4">User</th>
-              <th className="px-6 py-4">Email</th>
-              <th className="px-6 py-4">Coins</th>
-              <th className="px-6 py-4">Status</th>
-              <th className="px-6 py-4">Joined</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {filteredUsers.map(u => (
-              <tr key={u._id} className="hover:bg-gray-50">
-                <td className="px-6 py-4">
-                  <Link to={`/dashboard/users/${u._id}`} className="flex items-center gap-3 group">
-                    <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${u.name}`} alt={u.name} className="w-10 h-10 rounded-full bg-blue-50" />
-                    <span className="font-bold text-[#00A3FF] group-hover:underline">{u.name}</span>
-                  </Link>
-                </td>
-                <td className="px-6 py-4 text-gray-600">{u.email}</td>
-                <td className="px-6 py-4 font-bold text-amber-500">{u.coins || 0} NXC</td>
-                <td className="px-6 py-4">
-                  {u.isBlocked ? (
-                    <span className="px-3 py-1 rounded-full text-xs font-bold flex items-center w-max gap-1 bg-red-50 text-red-600">
-                      <XCircle size={14} /> Blocked
-                    </span>
-                  ) : (
-                    <span className="px-3 py-1 rounded-full text-xs font-bold flex items-center w-max gap-1 bg-green-50 text-green-600">
-                      <CheckCircle size={14} /> Active
-                    </span>
-                  )}
-                </td>
-                <td className="px-6 py-4 text-gray-500 text-xs">
-                  {new Date(u.createdAt).toLocaleDateString()}
-                </td>
-              </tr>
-            ))}
-            {filteredUsers.length === 0 && (
+      {users.length === 0 ? (
+        <div className="bg-white rounded-2xl p-12 text-center text-gray-400 italic border border-gray-100">
+          No users registered yet.
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-gray-50 text-gray-500 font-bold text-xs uppercase">
               <tr>
-                <td colSpan="5" className="px-6 py-8 text-center text-gray-400">No users found.</td>
+                <th className="px-6 py-4">Name</th>
+                <th className="px-6 py-4">Email</th>
+                <th className="px-6 py-4">Joined</th>
+                <th className="px-6 py-4">Status</th>
+                <th className="px-6 py-4">Actions</th>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {users.map((u) => (
+                <tr key={u._id} className="hover:bg-gray-50">
+                  <td className="px-6 py-4">
+                    <Link
+                      to={`/dashboard/users/${u._id}`}
+                      className="font-bold text-[#00A3FF] hover:underline"
+                    >
+                      {u.name || 'Unnamed'}
+                    </Link>
+                  </td>
+                  <td className="px-6 py-4 text-gray-600">{u.email}</td>
+                  <td className="px-6 py-4 text-gray-500 text-xs">
+                    {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}
+                  </td>
+                  <td className="px-6 py-4">
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1 ${
+                        u.isBlocked ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'
+                      }`}
+                    >
+                      {u.isBlocked ? <ShieldAlert size={12} /> : <ShieldCheck size={12} />}
+                      {u.isBlocked ? 'Blocked' : 'Active'}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <button
+                      onClick={() => toggleBlock(u._id, u.isBlocked)}
+                      className="text-xs font-bold text-gray-700 hover:underline"
+                    >
+                      {u.isBlocked ? 'Unblock' : 'Block'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

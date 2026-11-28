@@ -1,13 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const { getMyBusiness, registerBusiness, uploadBusinessDoc } = require('../controllers/socialController');
+const { getMyBusiness, registerBusiness, uploadBusinessDoc, getJobDetails, toggleJobLike,submitApplication, toggleJobSave, addJobComment, shareJob, createStory, getStories  } = require('../controllers/socialController');
 const { getBusinessDashboard, createJob, deleteJob, updateApplicationStatus } = require('../controllers/businessController');
 const { 
   toggleFollow, getUserProfile, getSuggestions, 
   createPost, getPosts, getUserPosts,
   getNotifications, markNotificationsRead, updateSettings,
-  incrementView, toggleLike, addComment, sharePost, toggleSave
+  incrementView, toggleLike, addComment, sharePost, toggleSave,  getAllJobs
 } = require('../controllers/socialController');
 const { requireAuth } = require('../middleware/auth');
 
@@ -38,11 +38,22 @@ router.get('/business/my', requireAuth, getMyBusiness);
 router.post('/business/register', requireAuth, registerBusiness);
 router.post('/business/upload', requireAuth, upload.single('file'), uploadBusinessDoc);
 
+router.post('/jobs/:jobId/apply', requireAuth, submitApplication);
 
 // Business Dashboard Routes
 router.get('/business/dashboard', requireAuth, getBusinessDashboard);
 router.post('/business/jobs', requireAuth, createJob);
 router.delete('/business/jobs/:id', requireAuth, deleteJob);
 router.put('/business/applications/:id', requireAuth, updateApplicationStatus);
+router.get('/jobs', requireAuth, getAllJobs); // <-- Now this will work
+// Jobs & Stories
+router.get('/jobs/:id', requireAuth, getJobDetails);
+router.post('/stories', requireAuth, upload.single('media'), createStory);
+router.get('/jobs/:id', requireAuth, getJobDetails);
+router.put('/jobs/:id/like', requireAuth, toggleJobLike);
+router.put('/jobs/:id/save', requireAuth, toggleJobSave);
+router.post('/jobs/:id/comment', requireAuth, addJobComment);
+router.put('/jobs/:id/share', requireAuth, shareJob);
+router.get('/stories', requireAuth, getStories);
 
 module.exports = router;

@@ -26,6 +26,7 @@ export const api = {
   getUserById: (id, token) => request(`/api/social/user/${id}`, { token }),
   getSuggestions: (token) => request('/api/social/suggestions', { token }),
   // getPosts: (token) => request('/api/social/posts', { token }),
+  getAllJobs: (token) => request('/api/social/jobs', { token }),
   getPosts: (token, tab = 'foryou') => request(`/api/social/posts?tab=${tab}`, { token }),
   incrementView: (postId, token) => request(`/api/social/posts/${postId}/view`, { method: 'PUT', token }),
   getUserPosts: (id, token) => request(`/api/social/posts/user/${id}`, { token }),
@@ -42,7 +43,24 @@ export const api = {
   createJob: (data, token) => request('/api/social/business/jobs', { method: 'POST', body: data, token }),
   deleteJob: (id, businessId, token) => request(`/api/social/business/jobs/${id}`, { method: 'DELETE', body: { businessId }, token }),
   updateApplicationStatus: (id, data, token) => request(`/api/social/business/applications/${id}`, { method: 'PUT', body: data, token }),
+  getJobDetails: (id, token) => request(`/api/social/jobs/${id}`, { token }),
+  toggleJobLike: (id, token) => request(`/api/social/jobs/${id}/like`, { method: 'PUT', token }),
+  toggleJobSave: (id, token) => request(`/api/social/jobs/${id}/save`, { method: 'PUT', token }),
+  addJobComment: (id, text, token) => request(`/api/social/jobs/${id}/comment`, { method: 'POST', body: { text }, token }),
+  shareJob: (id, token) => request(`/api/social/jobs/${id}/share`, { method: 'PUT', token }),
+  submitApplication: (jobId, data, token) => request(`/api/social/jobs/${jobId}/apply`, { method: 'POST', body: data, token }),
+  getStories: (token) => request('/api/social/stories', { token }),
+  createStory: async (formData, token) => {
+    const res = await fetch(`${import.meta.env.VITE_API_URL}/api/social/stories`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    if (!res.ok) throw new Error('Story creation failed');
+    return res.json();
+  },
   // Note: For FormData upload, we need a special fetch call
+
   createPost: async (formData, token) => {
     const res = await fetch(`${import.meta.env.VITE_API_URL}/api/social/posts`, {
       method: 'POST',

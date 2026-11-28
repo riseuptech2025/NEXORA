@@ -1,0 +1,1057 @@
+import axios from 'axios';
+
+const API = axios.create({
+  baseURL: import.meta.env.VITE_API_URL,
+});
+
+API.interceptors.request.use((req) => {
+  const token = localStorage.getItem('admin_token');
+
+  if (token) {
+    req.headers.Authorization = `Bearer ${token}`;
+  }
+
+  return req;
+});
+
+export default API;
+
+
+
+
+
+
+import { useState, useEffect } from 'react';
+import { useNavigate, Link, Outlet, useLocation } from 'react-router-dom';
+import { LayoutDashboard, Users, Building2, LogOut, ShieldCheck } from 'lucide-react';
+
+export default function AdminDashboard() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const handleLogout = () => {
+    localStorage.removeItem('admin_token');
+    navigate('/');
+  };
+
+  const navItems = [
+    { icon: LayoutDashboard, label: 'Overview', path: '/dashboard' },
+    { icon: Users, label: 'Users', path: '/dashboard/users' },
+    { icon: Building2, label: 'Businesses', path: '/dashboard/businesses' },
+  ];
+
+  return (
+    <div className="min-h-screen flex bg-[#F4F7FE]">
+      {/* Sidebar */}
+      <aside className="w-64 bg-[#031A4A] text-white flex flex-col">
+        <div className="p-6 flex items-center gap-3 border-b border-white/10">
+          <ShieldCheck size={28} className="text-[#00A3FF]" />
+          <div>
+            <h1 className="font-bold text-lg leading-none">Nexora</h1>
+            <span className="text-[10px] text-[#00A3FF] uppercase tracking-widest">Admin Panel</span>
+          </div>
+        </div>
+        
+        <nav className="flex-1 p-4 space-y-2">
+          {navItems.map(item => {
+            const isActive = location.pathname === item.path;
+            return (
+              <Link key={item.path} to={item.path} className={`flex items-center gap-3 px-4 py-3 rounded-xl transition ${isActive ? 'bg-[#00A3FF] text-white' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}>
+                <item.icon size={20} />
+                <span className="font-semibold text-sm">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-white/10">
+          <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-3 text-red-400 hover:bg-red-500/10 rounded-xl transition">
+            <LogOut size={20} /> <span className="font-semibold text-sm">Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 p-8 overflow-y-auto">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ShieldAlert, Mail, Lock, Eye, EyeOff, ArrowRight } from 'lucide-react';
+import API from '../lib/api';
+
+export default function AdminLogin() {
+  const navigate = useNavigate();
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await API.post('/auth/login', form);
+      localStorage.setItem('admin_token', data.token);
+      navigate('/dashboard');
+    } catch (err) {
+      setError(err.response?.data?.error || 'Login failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#031A4A] p-4 relative overflow-hidden">
+      {/* Animated background gradients */}
+      <div className="absolute -top-40 -left-40 w-[500px] h-[500px] bg-[#00A3FF]/20 rounded-full blur-[120px] animate-pulse" />
+      <div className="absolute -bottom-40 -right-40 w-[500px] h-[500px] bg-[#00A3FF]/10 rounded-full blur-[120px] animate-pulse" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-[#00A3FF]/5 rounded-full blur-[150px]" />
+
+      {/* Grid pattern overlay */}
+      <div
+        className="absolute inset-0 opacity-[0.03]"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)',
+          backgroundSize: '60px 60px',
+        }}
+      />
+
+      {/* Main Card */}
+      <div className="relative w-full max-w-md z-10">
+        {/* Glow effect behind card */}
+        <div className="absolute -inset-1 bg-gradient-to-r from-[#00A3FF]/40 via-[#00A3FF]/10 to-[#00A3FF]/40 rounded-[2rem] blur-xl opacity-60" />
+
+        <div className="relative bg-white/95 backdrop-blur-xl p-8 rounded-[2rem] shadow-2xl border border-white/20">
+          {/* Logo & Header */}
+          <div className="flex flex-col items-center mb-8">
+            <div className="relative mb-5">
+              <div className="absolute inset-0 bg-[#00A3FF]/20 rounded-full blur-xl scale-150" />
+              <div className="relative w-24 h-24 bg-white rounded-2xl flex items-center justify-center shadow-lg border border-gray-100 p-3">
+                <img
+                  src="/logo.png"
+                  alt="Nexora Logo"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            </div>
+
+            <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
+              Nexora Admin
+            </h1>
+            <div className="flex items-center gap-2 mt-2">
+              <span className="h-px w-6 bg-gradient-to-r from-transparent to-[#00A3FF]" />
+              <p className="text-[#00A3FF] text-xs font-semibold uppercase tracking-[0.2em]">
+                Authorized Personnel Only
+              </p>
+              <span className="h-px w-6 bg-gradient-to-l from-transparent to-[#00A3FF]" />
+            </div>
+          </div>
+
+          {/* Security badge */}
+          <div className="flex items-center gap-2 bg-blue-50/80 border border-blue-100 rounded-xl px-4 py-2.5 mb-6">
+            <ShieldAlert size={16} className="text-[#00A3FF] shrink-0" />
+            <p className="text-[11px] text-gray-600 font-medium leading-tight">
+              This is a secure area. All login attempts are monitored and logged.
+            </p>
+          </div>
+
+          {/* Error */}
+          {error && (
+            <div className="flex items-center gap-2 bg-red-50 border border-red-100 text-red-600 p-3 rounded-xl text-sm mb-5 text-center font-semibold animate-shake">
+              <ShieldAlert size={16} className="shrink-0" />
+              <span className="flex-1">{error}</span>
+            </div>
+          )}
+
+          {/* Form */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Email */}
+            <div className="group">
+              <label className="block text-xs font-semibold text-gray-500 mb-1.5 ml-1 uppercase tracking-wide">
+                Admin Email
+              </label>
+              <div className="relative">
+                <Mail
+                  size={18}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#00A3FF] transition-colors"
+                />
+                <input
+                  type="email"
+                  placeholder="admin@nexora.com"
+                  required
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  className="w-full bg-gray-50/80 border border-gray-200 rounded-xl pl-12 pr-4 py-3.5 text-gray-800 outline-none focus:bg-white focus:border-[#00A3FF] focus:ring-4 focus:ring-[#00A3FF]/10 transition-all placeholder:text-gray-400"
+                />
+              </div>
+            </div>
+
+            {/* Password */}
+            <div className="group">
+              <label className="block text-xs font-semibold text-gray-500 mb-1.5 ml-1 uppercase tracking-wide">
+                Password
+              </label>
+              <div className="relative">
+                <Lock
+                  size={18}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#00A3FF] transition-colors"
+                />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="••••••••"
+                  required
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  className="w-full bg-gray-50/80 border border-gray-200 rounded-xl pl-12 pr-12 py-3.5 text-gray-800 outline-none focus:bg-white focus:border-[#00A3FF] focus:ring-4 focus:ring-[#00A3FF]/10 transition-all placeholder:text-gray-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#00A3FF] transition-colors"
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </div>
+
+            {/* Submit */}
+            <button
+              type="submit"
+              disabled={loading}
+              className="group relative w-full bg-gradient-to-r from-[#00A3FF] to-[#0077CC] text-white py-3.5 rounded-xl font-bold hover:shadow-lg hover:shadow-[#00A3FF]/30 transition-all disabled:opacity-70 disabled:cursor-not-allowed overflow-hidden"
+            >
+              <span className="absolute inset-0 bg-gradient-to-r from-[#00C2FF] to-[#00A3FF] opacity-0 group-hover:opacity-100 transition-opacity" />
+              <span className="relative flex items-center justify-center gap-2">
+                {loading ? (
+                  <>
+                    <svg
+                      className="animate-spin h-5 w-5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                    >
+                      <circle
+                        className="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                      />
+                      <path
+                        className="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                      />
+                    </svg>
+                    Authenticating...
+                  </>
+                ) : (
+                  <>
+                    Login as Admin
+                    <ArrowRight
+                      size={18}
+                      className="group-hover:translate-x-1 transition-transform"
+                    />
+                  </>
+                )}
+              </span>
+            </button>
+          </form>
+
+          {/* Footer */}
+          <div className="mt-8 pt-6 border-t border-gray-100">
+            <p className="text-center text-[11px] text-gray-400 leading-relaxed">
+              Protected by Nexora Security Systems.
+              <br />
+              <span className="text-gray-400/70">
+                © {new Date().getFullYear()} Nexora Inc. All rights reserved.
+              </span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Custom shake animation */}
+      <style>{`
+        @keyframes shake {
+          0%, 100% { transform: translateX(0); }
+          25% { transform: translateX(-4px); }
+          75% { transform: translateX(4px); }
+        }
+        .animate-shake {
+          animation: shake 0.3s ease-in-out;
+        }
+      `}</style>
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+import { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { 
+  ArrowLeft, CheckCircle, Clock, XCircle, Building2, MapPin, 
+  User, FileText, Briefcase, ExternalLink, Image as ImageIcon
+} from 'lucide-react';
+import API from '../lib/api';
+
+export default function BusinessDetails() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [business, setBusiness] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    API.get(`/manage/businesses/${id}`)
+      .then(res => setBusiness(res.data))
+      .catch(err => console.error(err))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  const updateStatus = async (status) => {
+    await API.put(`/manage/businesses/${id}/status`, { status });
+    setBusiness({ ...business, status });
+  };
+
+  if (loading) return <div className="p-8 text-center text-gray-500">Loading...</div>;
+  if (!business) return <div className="p-8 text-center text-red-500">Business not found</div>;
+
+  const docs = business.documents || {};
+
+  const Section = ({ title, icon: Icon, children }) => (
+    <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 mb-6">
+      <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+        <Icon size={20} className="text-[#00A3FF]" /> {title}
+      </h3>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-700">
+        {children}
+      </div>
+    </div>
+  );
+
+  const Field = ({ label, value }) => (
+    <div>
+      <p className="text-xs text-gray-400 font-bold uppercase tracking-wider">{label}</p>
+      <p className="font-medium mt-1">{value || <span className="text-gray-400 italic">Not Provided</span>}</p>
+    </div>
+  );
+
+  return (
+    <div className="max-w-5xl mx-auto pb-12">
+      {/* Header */}
+      <button onClick={() => navigate('/dashboard/businesses')} className="mb-6 flex items-center gap-2 text-gray-600 font-bold hover:text-[#00A3FF] transition">
+        <ArrowLeft size={20} /> Back to Businesses
+      </button>
+
+      {/* Top Banner Card */}
+      <div className="bg-gradient-to-br from-[#031A4A] to-[#0055FF] rounded-3xl p-8 text-white shadow-xl relative overflow-hidden mb-8">
+        {/* Background Pattern (Optional) */}
+        <div className="absolute inset-0 opacity-10">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-white rounded-full blur-3xl -mr-20 -mt-20" />
+          <div className="absolute bottom-0 left-0 w-48 h-48 bg-[#00A3FF] rounded-full blur-3xl -ml-10 -mb-10" />
+        </div>
+
+        <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+          
+          {/* Company Identity & Logo */}
+          <div className="flex items-center gap-5">
+            {/* Logo Container */}
+            <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-white shadow-lg flex items-center justify-center overflow-hidden border-4 border-white/20 shrink-0">
+              {business.logoUrl ? (
+                <img 
+                  src={business.logoUrl} 
+                  alt={business.brandName} 
+                  className="w-full h-full object-cover" 
+                />
+              ) : (
+                <ImageIcon size={32} className="text-gray-300" />
+              )}
+            </div>
+            
+            {/* Identity Details */}
+            <div>
+              <h1 className="text-2xl md:text-3xl font-bold mb-1">
+                {business.brandName || business.legalName}
+              </h1>
+              <p className="text-blue-200 text-sm md:text-base">
+                {business.businessCategory || 'Business Account'}
+              </p>
+              <p className="text-xs font-mono mt-2 bg-white/10 px-2 py-1 rounded inline-block border border-white/20">
+                ID: {business.applicationId}
+              </p>
+            </div>
+          </div>
+
+          {/* Status & Actions */}
+          <div className="flex flex-col items-start md:items-end gap-3 w-full md:w-auto">
+            <span className={`px-4 py-1.5 rounded-full text-xs font-bold flex items-center gap-2 shadow-sm ${
+              business.status === 'Verified' ? 'bg-green-500 text-white' : 
+              business.status === 'Rejected' ? 'bg-red-500 text-white' : 'bg-amber-500 text-white'
+            }`}>
+              {business.status === 'Verified' ? <CheckCircle size={16}/> : business.status === 'Rejected' ? <XCircle size={16}/> : <Clock size={16}/>}
+              {business.status}
+            </span>
+            
+            {business.status === 'Pending' && (
+              <div className="flex gap-2 w-full md:w-auto mt-2">
+                <button 
+                  onClick={() => updateStatus('Verified')} 
+                  className="flex-1 md:flex-none bg-green-500 text-white px-6 py-2 rounded-xl text-sm font-bold hover:bg-green-600 transition shadow-md"
+                >
+                  Approve
+                </button>
+                <button 
+                  onClick={() => updateStatus('Rejected')} 
+                  className="flex-1 md:flex-none bg-red-500 text-white px-6 py-2 rounded-xl text-sm font-bold hover:bg-red-600 transition shadow-md"
+                >
+                  Reject
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Owner Info */}
+      <Section title="Account Owner" icon={User}>
+        <Field label="Owner Name" value={business.owner?.name} />
+        <Field label="Owner Email" value={business.owner?.email} />
+        <Field label="Owner Coins" value={`${business.owner?.coins || 0} NXC`} />
+        <Field label="Joined Date" value={business.owner?.createdAt ? new Date(business.owner.createdAt).toLocaleDateString() : null} />
+      </Section>
+
+      {/* Step 1 & 2: Basic Info */}
+      <Section title="Company Information" icon={Building2}>
+        <Field label="Account Type" value={business.accountType} />
+        <Field label="Legal Name" value={business.legalName} />
+        <Field label="Brand Name" value={business.brandName} />
+        <Field label="Registration Number" value={business.registrationNumber} />
+        <Field label="Registration Date" value={business.registrationDate ? new Date(business.registrationDate).toLocaleDateString() : null} />
+        <Field label="PAN Number" value={business.panNumber} />
+        <Field label="VAT Registered" value={business.isVatRegistered ? `Yes (${business.vatNumber || 'No Number'})` : 'No'} />
+        <Field label="Company Email" value={business.companyEmail} />
+        <Field label="Contact Number" value={business.contactNumber} />
+        <Field label="Website" value={business.website} />
+        <Field label="Establishment Year" value={business.establishmentYear} />
+        <Field label="User Role" value={business.userRole} />
+      </Section>
+
+      {/* Step 3: Classification */}
+      <Section title="Business Classification" icon={Briefcase}>
+        <Field label="Main Category" value={business.businessCategory} />
+        <Field label="Subcategory" value={business.businessSubcategory} />
+        <Field label="Industry Sector" value={business.industrySector} />
+        <Field label="Company Size" value={business.companySize} />
+        <Field label="Employee Count" value={business.employeeCount} />
+        <Field label="Products/Services" value={business.productsServices} />
+        <Field label="Operating Areas" value={business.operatingAreas} />
+        <div className="md:col-span-2">
+          <Field label="Description" value={business.description} />
+        </div>
+      </Section>
+
+      {/* Step 4: Address */}
+      <Section title="Company Address" icon={MapPin}>
+        <Field label="Country" value={business.country} />
+        <Field label="Province" value={business.province} />
+        <Field label="District" value={business.district} />
+        <Field label="Municipality" value={business.municipality} />
+        <Field label="Ward Number" value={business.wardNumber} />
+        <Field label="Tole/Street" value={business.tole} />
+        <Field label="Building Number" value={business.buildingNumber} />
+        <Field label="Full Address" value={business.fullAddress} />
+        <div className="md:col-span-2">
+          <Field label="Google Maps" value={business.googleMapsLocation} />
+        </div>
+      </Section>
+
+      {/* Step 5: Representative */}
+      <Section title="Authorized Representative" icon={User}>
+        <Field label="Full Name" value={business.repFullName} />
+        <Field label="Job Title" value={business.repJobTitle} />
+        <Field label="Mobile Number" value={business.repMobile} />
+        <Field label="Official Email" value={business.repEmail} />
+        <Field label="Relationship" value={business.repRelationship} />
+        <Field label="ID Document Type" value={business.idDocType} />
+        <Field label="ID Document Number" value={business.idDocNumber} />
+        <Field label="Authorized?" value={business.isAuthorized ? 'Yes' : 'No'} />
+      </Section>
+
+      {/* Step 6: Documents */}
+      <Section title="Uploaded Documents" icon={FileText}>
+        {[
+          { key: 'registrationCertUrl', label: 'Registration Certificate' },
+          { key: 'panCertUrl', label: 'PAN Certificate' },
+          { key: 'vatCertUrl', label: 'VAT Certificate' },
+          { key: 'licenseUrl', label: 'Operating License' },
+          { key: 'authLetterUrl', label: 'Authorization Letter' },
+          { key: 'partnershipDeedUrl', label: 'Partnership Deed' },
+          { key: 'addressProofUrl', label: 'Address Proof' },
+        ].map(doc => (
+          <div key={doc.key} className="flex items-center justify-between bg-gray-50 p-3 rounded-lg border border-gray-100">
+            <span className="text-sm font-medium">{doc.label}</span>
+            {docs[doc.key] ? (
+              <a href={docs[doc.key]} target="_blank" rel="noreferrer" className="text-xs font-bold text-[#00A3FF] flex items-center gap-1 hover:underline">
+                View <ExternalLink size={12} />
+              </a>
+            ) : (
+              <span className="text-xs text-gray-400 italic">Not Uploaded</span>
+            )}
+          </div>
+        ))}
+      </Section>
+      
+      {/* Step 7: Services */}
+      <Section title="Nexora Services Selected" icon={CheckCircle}>
+        <div className="md:col-span-2 flex flex-wrap gap-2">
+          {business.services?.length > 0 ? business.services.map(s => (
+            <span key={s} className="bg-blue-50 text-blue-700 text-xs font-bold px-3 py-1.5 rounded-full">{s}</span>
+          )) : <span className="text-gray-400 italic text-sm">No services selected</span>}
+        </div>
+        <Field label="Hiring Status" value={business.hiringStatus} />
+      </Section>
+
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom'; // <-- Import Link
+import API from '../lib/api';
+import { CheckCircle, XCircle, Clock } from 'lucide-react';
+
+export default function ManageBusinesses() {
+  const [businesses, setBusinesses] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchBusinesses = () => {
+    API.get('/manage/businesses').then(res => {
+      setBusinesses(res.data);
+      setLoading(false);
+    });
+  };
+
+  useEffect(() => { fetchBusinesses(); }, []);
+
+  const handleStatusChange = async (id, status) => {
+    await API.put(`/manage/businesses/${id}/status`, { status });
+    fetchBusinesses();
+  };
+
+  if (loading) return <div>Loading...</div>;
+
+  return (
+    <div>
+      <h1 className="text-2xl font-bold text-gray-900 mb-6">Manage Businesses</h1>
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-gray-50 text-gray-500 font-bold text-xs uppercase">
+            <tr>
+              <th className="px-6 py-4">Company</th>
+              <th className="px-6 py-4">Owner</th>
+              <th className="px-6 py-4">App ID</th>
+              <th className="px-6 py-4">Status</th>
+              <th className="px-6 py-4">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {businesses.map(b => (
+              <tr key={b._id} className="hover:bg-gray-50">
+                {/* CLICKABLE COMPANY NAME */}
+                <td className="px-6 py-4">
+                  <Link 
+                    to={`/dashboard/businesses/${b._id}`} 
+                    className="font-bold text-[#00A3FF] hover:underline hover:text-blue-700 transition"
+                  >
+                    {b.brandName || b.legalName || 'Unnamed Company'}
+                  </Link>
+                </td>
+                <td className="px-6 py-4 text-gray-600">{b.owner?.name || 'Unknown'}</td>
+                <td className="px-6 py-4 font-mono text-xs">{b.applicationId}</td>
+                <td className="px-6 py-4">
+                  <span className={`px-3 py-1 rounded-full text-xs font-bold flex items-center w-max gap-1 ${
+                    b.status === 'Verified' ? 'bg-green-50 text-green-600' : 
+                    b.status === 'Rejected' ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-600'
+                  }`}>
+                    {b.status === 'Verified' ? <CheckCircle size={14}/> : b.status === 'Rejected' ? <XCircle size={14}/> : <Clock size={14}/>}
+                    {b.status}
+                  </span>
+                </td>
+                <td className="px-6 py-4">
+                  {b.status === 'Pending' && (
+                    <div className="flex gap-2">
+                      <button onClick={() => handleStatusChange(b._id, 'Verified')} className="bg-green-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-green-600">Approve</button>
+                      <button onClick={() => handleStatusChange(b._id, 'Rejected')} className="bg-red-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-red-600">Reject</button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom'; // <-- Import Link
+import API from '../lib/api';
+import { CheckCircle, XCircle, Clock } from 'lucide-react';
+
+export default function ManageBusinesses() {
+  const [businesses, setBusinesses] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchBusinesses = () => {
+    API.get('/manage/businesses').then(res => {
+      setBusinesses(res.data);
+      setLoading(false);
+    });
+  };
+
+  useEffect(() => { fetchBusinesses(); }, []);
+
+  const handleStatusChange = async (id, status) => {
+    await API.put(`/manage/businesses/${id}/status`, { status });
+    fetchBusinesses();
+  };
+
+  if (loading) return <div>Loading...</div>;
+
+  return (
+    <div>
+      <h1 className="text-2xl font-bold text-gray-900 mb-6">Manage Businesses</h1>
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-gray-50 text-gray-500 font-bold text-xs uppercase">
+            <tr>
+              <th className="px-6 py-4">Company</th>
+              <th className="px-6 py-4">Owner</th>
+              <th className="px-6 py-4">App ID</th>
+              <th className="px-6 py-4">Status</th>
+              <th className="px-6 py-4">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {businesses.map(b => (
+              <tr key={b._id} className="hover:bg-gray-50">
+                {/* CLICKABLE COMPANY NAME */}
+                <td className="px-6 py-4">
+                  <Link 
+                    to={`/dashboard/businesses/${b._id}`} 
+                    className="font-bold text-[#00A3FF] hover:underline hover:text-blue-700 transition"
+                  >
+                    {b.brandName || b.legalName || 'Unnamed Company'}
+                  </Link>
+                </td>
+                <td className="px-6 py-4 text-gray-600">{b.owner?.name || 'Unknown'}</td>
+                <td className="px-6 py-4 font-mono text-xs">{b.applicationId}</td>
+                <td className="px-6 py-4">
+                  <span className={`px-3 py-1 rounded-full text-xs font-bold flex items-center w-max gap-1 ${
+                    b.status === 'Verified' ? 'bg-green-50 text-green-600' : 
+                    b.status === 'Rejected' ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-600'
+                  }`}>
+                    {b.status === 'Verified' ? <CheckCircle size={14}/> : b.status === 'Rejected' ? <XCircle size={14}/> : <Clock size={14}/>}
+                    {b.status}
+                  </span>
+                </td>
+                <td className="px-6 py-4">
+                  {b.status === 'Pending' && (
+                    <div className="flex gap-2">
+                      <button onClick={() => handleStatusChange(b._id, 'Verified')} className="bg-green-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-green-600">Approve</button>
+                      <button onClick={() => handleStatusChange(b._id, 'Rejected')} className="bg-red-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-red-600">Reject</button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import { useState, useEffect } from 'react';
+import { Users, Building2, FileText, CheckCircle } from 'lucide-react';
+import API from '../lib/api';
+
+export default function Overview() {
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    API.get('/manage/stats').then(res => setStats(res.data));
+  }, []);
+
+  if (!stats) return <div>Loading...</div>;
+
+  const cards = [
+    { title: 'Total Users', value: stats.totalUsers, icon: Users, color: 'text-blue-600', bg: 'bg-blue-50' },
+    { title: 'Registered Businesses', value: stats.totalBusinesses, icon: Building2, color: 'text-purple-600', bg: 'bg-purple-50' },
+    { title: 'Pending Verifications', value: stats.pendingBusinesses, icon: CheckCircle, color: 'text-amber-600', bg: 'bg-amber-50' },
+    { title: 'Total Posts', value: stats.totalPosts, icon: FileText, color: 'text-green-600', bg: 'bg-green-50' },
+  ];
+
+  return (
+    <div>
+      <h1 className="text-2xl font-bold text-gray-900 mb-6">Dashboard Overview</h1>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {cards.map((card, i) => (
+          <div key={i} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
+            <div className={`w-14 h-14 rounded-full ${card.bg} ${card.color} flex items-center justify-center`}>
+              <card.icon size={28} />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-gray-500 uppercase tracking-wider">{card.title}</p>
+              <h2 className="text-3xl font-extrabold text-gray-900">{card.value}</h2>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+import { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft, User, Mail, Calendar, Coins, ShieldAlert, ShieldCheck, Building2, FileText, Heart, MessageCircle, ExternalLink } from 'lucide-react';
+import API from '../lib/api';
+
+export default function UserDetails() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    API.get(`/manage/users/${id}`)
+      .then(res => setData(res.data))
+      .catch(err => console.error(err))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  const handleToggleBlock = async () => {
+    if (!window.confirm(`Are you sure you want to ${data.user.isBlocked ? 'unblock' : 'block'} this user?`)) return;
+    
+    try {
+      const res = await API.put(`/manage/users/${id}/block`);
+      setData({ ...data, user: { ...data.user, isBlocked: res.data.isBlocked } });
+    } catch (err) {
+      alert('Failed to update user status');
+    }
+  };
+
+  if (loading) return <div className="p-8 text-center text-gray-500">Loading...</div>;
+  if (!data) return <div className="p-8 text-center text-red-500">User not found</div>;
+
+  const { user, posts, business } = data;
+
+  return (
+    <div className="max-w-5xl mx-auto pb-12">
+      <button onClick={() => navigate('/dashboard/users')} className="mb-6 flex items-center gap-2 text-gray-600 font-bold hover:text-[#00A3FF] transition">
+        <ArrowLeft size={20} /> Back to Users
+      </button>
+
+      {/* Top Profile Card */}
+      <div className="bg-gradient-to-br from-[#031A4A] to-[#0055FF] rounded-3xl p-8 text-white shadow-xl relative overflow-hidden mb-8">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -mr-20 -mt-20" />
+        
+        <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+          <div className="flex items-center gap-5">
+            <img 
+              src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${user.name}&backgroundColor=E6F0FF`} 
+              alt={user.name} 
+              className="w-24 h-24 rounded-full border-4 border-white/30 bg-white shadow-lg"
+            />
+            <div>
+              <h1 className="text-3xl font-bold mb-1">{user.name}</h1>
+              <p className="text-blue-200 flex items-center gap-2"><Mail size={16} /> {user.email}</p>
+              <p className="text-blue-200 flex items-center gap-2 mt-1"><Calendar size={16} /> Joined {new Date(user.createdAt).toLocaleDateString()}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-col items-start md:items-end gap-3">
+            <div className="bg-white/10 border border-white/20 px-4 py-2 rounded-xl flex items-center gap-2">
+              <Coins size={20} className="text-amber-400" />
+              <span className="font-bold text-lg">{user.coins || 0} NXC</span>
+            </div>
+            
+            <button 
+              onClick={handleToggleBlock}
+              className={`px-6 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 transition shadow-md ${
+                user.isBlocked 
+                  ? 'bg-green-500 hover:bg-green-600 text-white' 
+                  : 'bg-red-500 hover:bg-red-600 text-white'
+              }`}
+            >
+              {user.isBlocked ? <><ShieldCheck size={18} /> Unblock User</> : <><ShieldAlert size={18} /> Block User</>}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        {/* Personal Info */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+          <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+            <User size={20} className="text-[#00A3FF]" /> Personal Information
+          </h3>
+          <div className="space-y-3 text-sm">
+            <p><strong className="text-gray-500">Gender:</strong> {user.gender || 'Not provided'}</p>
+            <p><strong className="text-gray-500">DOB:</strong> {user.dob ? new Date(user.dob).toLocaleDateString() : 'Not provided'}</p>
+            <p><strong className="text-gray-500">Address:</strong> {user.address || 'Not provided'}</p>
+            <p><strong className="text-gray-500">Occupation:</strong> {user.occupation || 'Not provided'}</p>
+            <p><strong className="text-gray-500">Referral Code:</strong> <span className="font-mono bg-gray-100 px-2 py-0.5 rounded">{user.referralCode}</span></p>
+          </div>
+        </div>
+
+        {/* Business Status */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+          <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+            <Building2 size={20} className="text-[#00A3FF]" /> Business Account
+          </h3>
+          {business ? (
+            <div className="space-y-3 text-sm">
+              <p><strong className="text-gray-500">Company:</strong> {business.brandName || business.legalName}</p>
+              <p><strong className="text-gray-500">Status:</strong> 
+                <span className={`ml-2 px-2 py-0.5 rounded-full text-xs font-bold ${
+                  business.status === 'Verified' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                }`}>
+                  {business.status}
+                </span>
+              </p>
+              <button 
+                onClick={() => navigate(`/dashboard/businesses/${business._id}`)}
+                className="mt-2 text-[#00A3FF] font-bold flex items-center gap-1 hover:underline"
+              >
+                View Business Details <ExternalLink size={14} />
+              </button>
+            </div>
+          ) : (
+            <p className="text-gray-400 italic text-sm">This user has not registered a business yet.</p>
+          )}
+        </div>
+      </div>
+
+      {/* User Posts */}
+      <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+        <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+          <FileText size={20} className="text-[#00A3FF]" /> Recent Posts ({posts.length})
+        </h3>
+        
+        {posts.length === 0 ? (
+          <p className="text-gray-400 italic text-sm">This user hasn't posted anything yet.</p>
+        ) : (
+          <div className="space-y-4">
+            {posts.map(post => (
+              <div key={post._id} className="border border-gray-100 p-4 rounded-xl bg-gray-50/50">
+                <p className="text-sm text-gray-800 mb-2">{post.content}</p>
+                {post.mediaUrl && (
+                  <a href={post.mediaUrl} target="_blank" rel="noreferrer" className="text-xs text-[#00A3FF] font-bold hover:underline block mb-2">
+                    View Attached Media ({post.mediaType})
+                  </a>
+                )}
+                <div className="flex gap-4 text-xs text-gray-500">
+                  <span className="flex items-center gap-1"><Heart size={12} /> {post.likes?.length || 0}</span>
+                  <span className="flex items-center gap-1"><MessageCircle size={12} /> {post.comments?.length || 0}</span>
+                  <span>{new Date(post.createdAt).toLocaleDateString()}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import AdminLogin from './pages/AdminLogin';
+import AdminDashboard from './pages/AdminDashboard';
+import Overview from './pages/Overview';
+import ManageBusinesses from './pages/ManageBusinesses';
+import BusinessDetails from './pages/BusinessDetails'; // <-- Import
+import ManageUsers from './pages/ManageUsers';
+import UserDetails from './pages/UserDetails';
+
+const ProtectedRoute = ({ children }) => {
+  const token = localStorage.getItem('admin_token');
+  return token ? children : <Navigate to="/" replace />;
+};
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<AdminLogin />} />
+        
+        <Route path="/dashboard" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>}>
+          <Route index element={<Overview />} />
+          <Route path="businesses" element={<ManageBusinesses />} />
+          <Route path="users" element={<ManageUsers />} />
+  <Route path="users/:id" element={<UserDetails />} /> {/* <-- Add this */}
+          <Route path="businesses/:id" element={<BusinessDetails />} /> {/* <-- Add this */}
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+@import "tailwindcss";
+
+body { background-color: #F4F7FE; font-family: 'Inter', sans-serif; }
+
+
+
+
+
+
+
+
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App.jsx'
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+
+
+
+
+
+
+
+
+
+
+VITE_API_URL=http://localhost:5001/api/admin
+
+
+
+
+
+
+
+
+
+
+
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+import tailwindcss from '@tailwindcss/vite'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [
+    tailwindcss(),
+    react()
+  ]
+})
