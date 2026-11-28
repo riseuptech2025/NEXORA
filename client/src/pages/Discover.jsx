@@ -4,10 +4,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bell, MessageSquare, Plus, Image as ImageIcon, MoreHorizontal,
   Heart, Sparkles, MessageCircle, Share, Bookmark, Globe, CheckCircle2, Search, X,
-  Home, Users, ChevronRight, UserPlus, Send, Flame, Eye, Camera, ChevronLeft, Minimize2
+  Home, Users, ChevronRight, UserPlus, Send, Flame, Eye, Camera, ChevronLeft, Minimize2,
+  Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Heading2, Quote
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import DOMPurify from 'dompurify';
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } };
@@ -17,6 +19,7 @@ export default function Discover() {
   const navigate = useNavigate();
   const token = localStorage.getItem('nexora_token');
   const commentInputRef = useRef(null);
+  const editorRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState('For You');
   
@@ -32,6 +35,8 @@ export default function Discover() {
   
   const [newPostContent, setNewPostContent] = useState('');
   const [file, setFile] = useState(null);
+  const [mediaPreview, setMediaPreview] = useState(null);
+  const [showPostEditor, setShowPostEditor] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
   const [isFetchingPosts, setIsFetchingPosts] = useState(false);
 
@@ -91,18 +96,78 @@ export default function Discover() {
     } else { setSearchResults([]); }
   };
 
+  // Create and clean up the local image preview URL.
+  useEffect(() => {
+    if (!file) {
+      setMediaPreview(null);
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+    setMediaPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [file]);
+
+  const handlePostImageChange = (event) => {
+    const selectedFile = event.target.files?.[0];
+    event.target.value = '';
+    if (!selectedFile) return;
+
+    if (!selectedFile.type.startsWith('image/')) {
+      alert('Please select an image only. Videos and documents are not supported in posts.');
+      return;
+    }
+
+    setFile(selectedFile);
+  };
+
+  const formatText = (command, value = null) => {
+    if (!editorRef.current) return;
+    editorRef.current.focus();
+    document.execCommand(command, false, value);
+    setNewPostContent(editorRef.current.innerHTML);
+  };
+
+  const insertPostLink = () => {
+    const enteredUrl = window.prompt('Enter the link URL:');
+    if (!enteredUrl) return;
+
+    try {
+      const parsedUrl = new URL(enteredUrl);
+      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+        alert('Please enter a valid http or https URL.');
+        return;
+      }
+      formatText('createLink', parsedUrl.href);
+    } catch {
+      alert('Please enter a valid URL.');
+    }
+  };
+
   const handleCreatePost = async () => {
-    if (!newPostContent.trim() && !file) return;
+    const editorHtml = editorRef.current?.innerHTML || newPostContent || '';
+    const plainText = editorRef.current?.innerText?.trim() || '';
+
+    if (!plainText && !file) return;
+
     setIsPosting(true);
     const formData = new FormData();
-    formData.append('content', newPostContent);
+    formData.append('content', editorHtml);
     if (file) formData.append('media', file);
+
     try {
-      const newPost = await api.createPost(formData, token);
-      setPosts([newPost, ...posts]);
+      const createdPost = await api.createPost(formData, token);
+      setPosts(prevPosts => [createdPost, ...prevPosts]);
       setNewPostContent('');
       setFile(null);
-    } catch (err) { alert('Failed to create post.'); } finally { setIsPosting(false); }
+      setShowPostEditor(false);
+      if (editorRef.current) editorRef.current.innerHTML = '';
+    } catch (err) {
+      console.error('Failed to create post:', err);
+      alert('Failed to create post. Please try again.');
+    } finally {
+      setIsPosting(false);
+    }
   };
 
   const handleFollowSuggestion = async (id) => {
@@ -204,27 +269,18 @@ export default function Discover() {
     }
   };
 
-  // --- 25 WORD TRUNCATION ---
+  // Render formatted post content safely. DOMPurify removes unsafe HTML/scripts.
   const renderContent = (post, isModal = false) => {
-    const words = post.content.split(' ');
-    const isExpanded = expandedPosts[post._id];
-    
-    if (words.length <= 25 || isExpanded || isModal) {
-      return (
-        <p className={`text-sm text-gray-800 leading-relaxed mb-2 whitespace-pre-wrap ${isModal ? 'text-base' : ''}`}>
-          {post.content}
-          {words.length > 25 && !isModal && (
-            <button onClick={() => setExpandedPosts({ ...expandedPosts, [post._id]: false })} className="text-[#00A3FF] font-bold ml-1">Show Less</button>
-          )}
-        </p>
-      );
-    }
+    const safeHtml = DOMPurify.sanitize(post?.content || '', {
+      USE_PROFILES: { html: true },
+      ADD_ATTR: ['target', 'rel']
+    });
 
     return (
-      <p className={`text-sm text-gray-800 leading-relaxed mb-2 ${isModal ? 'text-base' : ''}`}>
-        {words.slice(0, 25).join(' ')}...{' '}
-        <button onClick={() => setExpandedPosts({ ...expandedPosts, [post._id]: true })} className="text-[#00A3FF] font-bold hover:underline">Read More</button>
-      </p>
+      <div
+        className={`post-rich-content text-sm text-gray-800 leading-relaxed mb-2 break-words ${isModal ? 'text-base' : ''}`}
+        dangerouslySetInnerHTML={{ __html: safeHtml }}
+      />
     );
   };
 
@@ -370,23 +426,129 @@ export default function Discover() {
 
         {/* CREATE POST */}
         <motion.div variants={fadeInUp} initial="hidden" animate="visible" className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-6">
-          <div className="flex gap-3">
+          <div className="flex gap-3 items-start">
             <img src={userAvatar} alt="User" className="w-10 h-10 rounded-full border border-gray-200 bg-blue-50" />
-            <textarea placeholder="What's on your mind?" value={newPostContent} onChange={(e) => setNewPostContent(e.target.value)} className="flex-1 bg-[#F4F7FE] rounded-xl p-3 text-sm font-medium outline-none resize-none focus:ring-2 focus:ring-[#00A3FF]/50 transition" rows="2" />
+            <button
+              type="button"
+              onClick={() => setShowPostEditor(true)}
+              className="flex-1 min-h-[68px] bg-[#F4F7FE] rounded-xl p-4 text-left text-sm text-gray-500 hover:ring-2 hover:ring-[#00A3FF]/40 transition"
+            >
+              Share your ideas, insights, and professional experiences...
+            </button>
           </div>
           <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100">
-            <div className="flex gap-2">
-              <label className="cursor-pointer text-blue-500 hover:bg-blue-50 p-2 rounded-full flex items-center gap-1 text-xs font-bold transition">
-                <ImageIcon size={18} /> Media
-                <input type="file" className="hidden" onChange={(e) => setFile(e.target.files[0])} accept="image/*,video/*,application/pdf" />
-              </label>
-              {file && <span className="text-[10px] text-green-600 self-center font-bold bg-green-50 px-2 py-1 rounded-md max-w-[100px] truncate">{file.name}</span>}
-            </div>
-            <button onClick={handleCreatePost} disabled={isPosting || (!newPostContent.trim() && !file)} className="bg-[#00A3FF] text-white px-6 py-2 rounded-full text-sm font-bold flex items-center gap-2 disabled:opacity-50 hover:bg-blue-600 transition">
-              {isPosting ? 'Posting...' : <><Send size={16} /> Post</>}
+            <button type="button" onClick={() => setShowPostEditor(true)} className="text-blue-500 hover:bg-blue-50 p-2 rounded-full flex items-center gap-2 text-xs font-bold transition">
+              <ImageIcon size={18} /> Photo
+            </button>
+            <button type="button" onClick={() => setShowPostEditor(true)} className="bg-[#00A3FF] text-white px-6 py-2 rounded-full text-sm font-bold flex items-center gap-2 hover:bg-blue-600 transition">
+              <Send size={16} /> Create Post
             </button>
           </div>
         </motion.div>
+
+        {/* RICH TEXT POST EDITOR */}
+        <AnimatePresence>
+          {showPostEditor && (
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4"
+              onMouseDown={(event) => { if (event.target === event.currentTarget && !isPosting) setShowPostEditor(false); }}
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20 }}
+                className="bg-white w-full sm:max-w-2xl h-full sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+              >
+                <div className="p-4 border-b border-gray-100 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-lg font-bold text-gray-900">Create a post</h2>
+                    <p className="text-xs text-gray-500 mt-1">Share your ideas, knowledge and experiences.</p>
+                  </div>
+                  <button type="button" disabled={isPosting} onClick={() => setShowPostEditor(false)} className="p-2 rounded-full bg-gray-100 hover:bg-red-50 hover:text-red-500 transition disabled:opacity-50" aria-label="Close editor">
+                    <X size={20} />
+                  </button>
+                </div>
+
+                <div className="p-4 flex items-center gap-3">
+                  <img src={userAvatar} alt="User" className="w-11 h-11 rounded-full border" />
+                  <div>
+                    <h3 className="font-bold text-sm text-gray-900">{userName}</h3>
+                    <span className="text-xs text-gray-500 flex items-center gap-1"><Globe size={12} /> Public</span>
+                  </div>
+                </div>
+
+                {/* Formatting toolbar */}
+                <div className="px-3 py-2 border-y border-gray-100 bg-gray-50 flex flex-wrap items-center gap-1">
+                  {[
+                    { icon: Bold, command: 'bold', label: 'Bold' },
+                    { icon: Italic, command: 'italic', label: 'Italic' },
+                    { icon: Underline, command: 'underline', label: 'Underline' },
+                    { icon: Heading2, command: 'formatBlock', value: 'H2', label: 'Heading' },
+                    { icon: List, command: 'insertUnorderedList', label: 'Bulleted list' },
+                    { icon: ListOrdered, command: 'insertOrderedList', label: 'Numbered list' },
+                    { icon: Quote, command: 'formatBlock', value: 'BLOCKQUOTE', label: 'Quote' }
+                  ].map((tool) => {
+                    const ToolIcon = tool.icon;
+                    return (
+                      <button key={tool.label} type="button" title={tool.label}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => formatText(tool.command, tool.value || null)}
+                        className="w-9 h-9 flex items-center justify-center rounded-lg text-gray-600 hover:bg-blue-100 hover:text-blue-600 transition">
+                        <ToolIcon size={17} />
+                      </button>
+                    );
+                  })}
+                  <button type="button" title="Insert link" onMouseDown={(event) => event.preventDefault()} onClick={insertPostLink}
+                    className="w-9 h-9 flex items-center justify-center rounded-lg text-gray-600 hover:bg-blue-100 hover:text-blue-600 transition">
+                    <LinkIcon size={17} />
+                  </button>
+                </div>
+
+                {/* Editable writing area */}
+                <div className="flex-1 min-h-0 overflow-y-auto p-4">
+                  <div
+                    ref={editorRef}
+                    contentEditable
+                    suppressContentEditableWarning
+                    role="textbox"
+                    aria-label="Write your post"
+                    aria-multiline="true"
+                    onInput={(event) => setNewPostContent(event.currentTarget.innerHTML)}
+                    data-placeholder="Share your ideas, insights, and professional experiences..."
+                    className="post-editor min-h-[190px] outline-none text-sm text-gray-800 leading-relaxed break-words"
+                  />
+
+                  {file && mediaPreview && (
+                    <div className="relative mt-4 border border-gray-200 rounded-xl overflow-hidden bg-gray-50">
+                      <button type="button" onClick={() => setFile(null)} aria-label="Remove photo"
+                        className="absolute top-2 right-2 z-10 bg-black/70 text-white p-2 rounded-full hover:bg-red-500 transition">
+                        <X size={16} />
+                      </button>
+                      <img src={mediaPreview} alt="Selected post attachment preview" className="w-full max-h-[380px] object-contain" />
+                      <div className="px-3 py-2 text-xs text-gray-500 truncate">{file.name}</div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Photo attachment and publish controls */}
+                <div className="px-4 py-3 border-t border-gray-100 bg-white">
+                  <div className="flex items-center justify-between border border-gray-200 rounded-xl p-3">
+                    <span className="text-sm font-bold text-gray-700">Add to your post</span>
+                    <label className="cursor-pointer flex items-center gap-2 text-blue-500 hover:bg-blue-50 px-3 py-2 rounded-lg transition">
+                      <ImageIcon size={20} />
+                      <span className="text-xs font-bold">Photo</span>
+                      <input type="file" className="hidden" accept="image/*" onChange={handlePostImageChange} />
+                    </label>
+                  </div>
+                  <button type="button" onClick={handleCreatePost}
+                    disabled={isPosting || (!(editorRef.current?.innerText || '').trim() && !file)}
+                    className="w-full mt-4 bg-[#00A3FF] hover:bg-blue-600 disabled:opacity-50 text-white py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition">
+                    {isPosting ? 'Publishing...' : <><Send size={17} /> Publish Post</>}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* FEED */}
         {isFetchingPosts ? (
@@ -643,6 +805,19 @@ export default function Discover() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <style>{`
+        .post-editor:empty::before {
+          content: attr(data-placeholder);
+          color: #9CA3AF;
+          pointer-events: none;
+        }
+        .post-editor h2, .post-rich-content h2 { font-size: 1.25rem; font-weight: 700; margin: 0.5rem 0; }
+        .post-editor ul, .post-rich-content ul { list-style: disc; padding-left: 1.5rem; }
+        .post-editor ol, .post-rich-content ol { list-style: decimal; padding-left: 1.5rem; }
+        .post-editor blockquote, .post-rich-content blockquote { border-left: 4px solid #60A5FA; padding-left: 0.75rem; margin: 0.5rem 0; color: #4B5563; }
+        .post-rich-content a { color: #0284C7; text-decoration: underline; }
+      `}</style>
 
       {/* STORY UPLOAD MODAL */}
       {showStoryModal && (
