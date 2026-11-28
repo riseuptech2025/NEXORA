@@ -18,10 +18,41 @@ import {
   ArrowLeft,
   UserPlus,
   UserCheck,
-  Users
+  Users,
+  Heart,
+  MessageCircle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+
+/* ------------------------------------------------------------------
+   Inline brand icons (lucide-react v1+ removed brand icons)
+------------------------------------------------------------------ */
+const Linkedin = ({ size = 20, className = '' }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.34V9h3.42v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.07 2.07 0 1 1 0-4.14 2.07 2.07 0 0 1 0 4.14zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.72v20.56C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.72V1.72C24 .77 23.2 0 22.22 0z" />
+  </svg>
+);
+
+const Github = ({ size = 20, className = '' }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.34-1.27-1.7-1.27-1.7-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.69 1.24 3.34.95.1-.74.4-1.24.72-1.53-2.55-.29-5.24-1.27-5.24-5.66 0-1.25.45-2.27 1.18-3.07-.12-.29-.51-1.45.11-3.02 0 0 .96-.31 3.15 1.17a10.94 10.94 0 0 1 5.74 0c2.18-1.48 3.14-1.17 3.14-1.17.62 1.57.23 2.73.11 3.02.74.8 1.18 1.82 1.18 3.07 0 4.4-2.69 5.36-5.25 5.65.41.36.78 1.07.78 2.16v3.21c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+  </svg>
+);
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4 } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.08 } } };
@@ -39,6 +70,7 @@ export default function ProfileView() {
   const [isFollowing, setIsFollowing] = useState(false);
   const [relationship, setRelationship] = useState('None');
   const [mutuals, setMutuals] = useState([]);
+  const [posts, setPosts] = useState([]);
 
   const fetchProfile = async () => {
     try {
@@ -48,6 +80,7 @@ export default function ProfileView() {
       setIsFollowing(res.isFollowing);
       setRelationship(res.relationship);
       setMutuals(res.mutualFriends || []);
+      setPosts(res.posts || []);
     } catch (err) {
       setError(err.message || 'Failed to load profile');
     } finally {
@@ -111,7 +144,11 @@ export default function ProfileView() {
           <div className="flex items-end gap-4 mb-4">
             <div className="relative">
               <div className="w-24 h-24 rounded-full border-4 border-[#00A3FF] bg-[#E6F0FF] shadow-[0_0_20px_rgba(0,163,255,0.4)] overflow-hidden">
-                <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.name}&backgroundColor=E6F0FF`} alt="Profile" className="w-full h-full object-cover" />
+                <img
+                  src={profile.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.name}&backgroundColor=E6F0FF`}
+                  alt="Profile"
+                  className="w-full h-full object-cover"
+                />
               </div>
             </div>
             <div className="flex-1 pb-1">
@@ -173,7 +210,11 @@ export default function ProfileView() {
               <div className="flex gap-3 overflow-x-auto hide-scrollbar pb-1">
                 {mutuals.map(m => (
                   <div key={m._id} className="flex flex-col items-center min-w-[64px]">
-                    <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${m.name}&backgroundColor=E6F0FF`} className="w-12 h-12 rounded-full border border-gray-200" />
+                    <img
+                      src={m.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.name}&backgroundColor=E6F0FF`}
+                      alt={m.name}
+                      className="w-12 h-12 rounded-full border border-gray-200"
+                    />
                     <span className="text-[10px] font-medium text-gray-600 truncate w-16 text-center mt-1">{m.name.split(' ')[0]}</span>
                   </div>
                 ))}
@@ -239,10 +280,53 @@ export default function ProfileView() {
                     <Globe size={20} className="text-green-600" />
                   </div>
                   <div>
-                    <a href={profile.website.startsWith('http') ? profile.website : `https://${profile.website}`} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-[#00A3FF] hover:underline">
+                    <a
+                      href={profile.website.startsWith('http') ? profile.website : `https://${profile.website}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm font-bold text-[#00A3FF] hover:underline"
+                    >
                       {profile.website}
                     </a>
                     <p className="text-xs text-gray-500">Website</p>
+                  </div>
+                </div>
+              )}
+
+              {profile.linkedinUrl && (
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
+                    <Linkedin size={20} className="text-[#0A66C2]" />
+                  </div>
+                  <div>
+                    <a
+                      href={profile.linkedinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm font-bold text-[#00A3FF] hover:underline"
+                    >
+                      LinkedIn Profile
+                    </a>
+                    <p className="text-xs text-gray-500">Professional Network</p>
+                  </div>
+                </div>
+              )}
+
+              {profile.githubUrl && (
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center shrink-0">
+                    <Github size={20} className="text-gray-800" />
+                  </div>
+                  <div>
+                    <a
+                      href={profile.githubUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm font-bold text-[#00A3FF] hover:underline"
+                    >
+                      GitHub Profile
+                    </a>
+                    <p className="text-xs text-gray-500">Code Repository</p>
                   </div>
                 </div>
               )}
@@ -260,6 +344,30 @@ export default function ProfileView() {
                   <span key={index} className="bg-[#E6F0FF] text-[#0055FF] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
                     <Code2 size={12} /> {skill}
                   </span>
+                ))}
+              </div>
+            </motion.div>
+          )}
+
+          {/* Posts */}
+          {posts.length > 0 && (
+            <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+              <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+                <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Posts
+              </h2>
+              <div className="space-y-4">
+                {posts.map(post => (
+                  <div key={post._id} className="border border-gray-100 rounded-xl p-4 bg-gray-50/50">
+                    <p className="text-sm text-gray-800 mb-2 whitespace-pre-wrap">{post.content}</p>
+                    {post.mediaUrl && post.mediaType === 'image' && (
+                      <img src={post.mediaUrl} alt="Post" className="w-full max-h-64 object-cover rounded-lg mb-3" />
+                    )}
+                    <div className="flex items-center gap-4 text-xs text-gray-500 mt-2">
+                      <span className="flex items-center gap-1"><Heart size={14} /> {post.likes?.length || 0}</span>
+                      <span className="flex items-center gap-1"><MessageCircle size={14} /> {post.comments?.length || 0}</span>
+                      <span className="ml-auto text-[10px]">{new Date(post.createdAt).toLocaleDateString()}</span>
+                    </div>
+                  </div>
                 ))}
               </div>
             </motion.div>

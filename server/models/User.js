@@ -2,7 +2,6 @@ const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema(
   {
-    isAdmin: { type: Boolean, default: false }, // <-- ADD THIS
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true, minlength: 6, select: false },
@@ -14,9 +13,19 @@ const userSchema = new mongoose.Schema(
     skills: [{ type: String }],
     company: { type: String, trim: true },
     website: { type: String, trim: true },
-    referralCode: { type: String, trim: true, unique: true }, // Make unique
+    referralCode: { type: String, trim: true, unique: true },
     isVerified: { type: Boolean, default: false },
-    
+    isAdmin: { type: Boolean, default: false },
+    isBlocked: { type: Boolean, default: false },
+    coins: { type: Number, default: 0 },
+
+    // --- NEW FIELDS ---
+    mobile: { type: String, trim: true },
+    profileImageUrl: { type: String },
+    linkedinUrl: { type: String },
+    githubUrl: { type: String },
+    bio: { type: String },
+
     followers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     following: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     notifications: [{
@@ -26,7 +35,6 @@ const userSchema = new mongoose.Schema(
       isRead: { type: Boolean, default: false },
       createdAt: { type: Date, default: Date.now }
     }],
-
     settings: {
       notifications: {
         suggestions: { type: Boolean, default: true },
@@ -35,10 +43,7 @@ const userSchema = new mongoose.Schema(
         shares: { type: Boolean, default: true },
         newFollowers: { type: Boolean, default: true },
       }
-    },
-    
-    // --- NEW: COINS ---
-    coins: { type: Number, default: 0 }
+    }
   },
   { timestamps: true }
 );

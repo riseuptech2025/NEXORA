@@ -233,9 +233,10 @@ exports.login = async (req, res) => {
 // ==========================================
 exports.me = async (req, res) => {
   try {
-    const user = await User.findById(req.userId);
+    const user = await User.findById(req.userId).select('-password');
     if (!user) return res.status(401).json({ error: 'User not found' });
 
+    // Return ALL fields
     return res.status(200).json({
       user: { 
         id: user._id, 
@@ -254,7 +255,14 @@ exports.me = async (req, res) => {
         createdAt: user.createdAt,
         followers: user.followers || [], 
         following: user.following || [], 
-        settings: user.settings            
+        settings: user.settings,
+        
+        // ADD THESE (Crucial for persistence):
+        mobile: user.mobile,
+        profileImageUrl: user.profileImageUrl,
+        linkedinUrl: user.linkedinUrl,
+        githubUrl: user.githubUrl,
+        bio: user.bio
       },
     });
   } catch (err) {
@@ -314,5 +322,59 @@ exports.getUserProfile = async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: 'Server error' });
+  }
+};
+
+exports.getUserProfile = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id).select('-password -notifications');
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    // Fetch their posts
+    const posts = await Post.find({ author: user._id })
+      .populate('comments.user', 'name')
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      user: { ...user._doc, id: user._id }, // Return all user fields
+      posts, // Send posts to frontend
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.updateProfile = async (req, res) => {
+  try {
+    const userId = req.userId;
+    const updates = req.body;
+
+    console.log('Updating user profile for ID:', userId);
+    console.log('Update data:', updates);
+
+    // Prevent changing sensitive fields
+    delete updates.password;
+    delete updates.email;
+    delete updates.isAdmin;
+    delete updates.isBlocked;
+    delete updates.referralCode;
+    delete updates.coins;
+
+    const updatedUser = await User.findByIdAndUpdate(
+      userId, 
+      { $set: updates }, 
+      { new: true, runValidators: true }
+    ).select('-password');
+
+    if (!updatedUser) {
+      console.error('User not found for update:', userId);
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    console.log('User updated successfully:', updatedUser._id);
+    res.status(200).json({ success: true, user: updatedUser });
+  } catch (err) {
+    console.error('Profile Update Error:', err);
+    res.status(500).json({ error: err.message });
   }
 };

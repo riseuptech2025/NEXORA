@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, UserPlus, UserCheck } from 'lucide-react';
+import { ArrowLeft, UserPlus, UserCheck, Users, HeartHandshake } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 
@@ -13,20 +13,50 @@ export default function Network() {
   // Get active tab from URL, default to 'followers'
   const activeTab = searchParams.get('tab') || 'followers';
 
-  const [users, setUsers] = useState([]);
+  const [data, setData] = useState({ followers: [], following: [], companions: [], suggestions: [] });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // In a real app, you would fetch the populated followers/following list here.
-    // Since our auth context only gives us the ID arrays (strings), we can fetch the actual user objects here if needed.
-    // For this example, we will just filter the IDs (Assuming your backend context is updated, or you can fetch from an endpoint).
-    
-    // For now, let's simulate a fetch. In reality, you'd call:
-    // api.getNetworkList(activeTab, token).then(setUsers)
-    
-    // Simulating empty state for now, assuming you'll add the endpoint next.
-    setLoading(false);
-  }, [activeTab, token]);
+    const fetchNetwork = async () => {
+      try {
+        const res = await api.getNetwork(token);
+        setData(res);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchNetwork();
+  }, [token]);
+
+  const handleFollowSuggestion = async (id) => {
+    try {
+      await api.toggleFollow(id, token);
+      // Remove from suggestions instantly
+      setData(prev => ({ ...prev, suggestions: prev.suggestions.filter(s => s._id !== id) }));
+    } catch (err) { alert("Error following user"); }
+  };
+
+  const renderUserList = (users, emptyMsg) => {
+    if (loading) return <div className="text-center py-10 text-gray-400 text-sm">Loading...</div>;
+    if (users.length === 0) return <div className="text-center py-10 text-gray-400 text-sm">{emptyMsg}</div>;
+
+    return users.map((u) => (
+      <div key={u._id} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-center justify-between">
+        <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(`/profile/${u._id}`)}>
+          <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${u.name}`} className="w-12 h-12 rounded-full bg-gray-50" />
+          <div>
+            <h4 className="text-sm font-bold text-gray-900">{u.name}</h4>
+            <p className="text-xs text-gray-500">{u.occupation || 'Member'}</p>
+          </div>
+        </div>
+        <button onClick={() => navigate(`/profile/${u._id}`)} className="text-xs font-bold px-4 py-1.5 rounded-full bg-blue-50 text-[#00A3FF] hover:bg-blue-100 transition">
+          View Profile
+        </button>
+      </div>
+    ));
+  };
 
   return (
     <div className="min-h-screen bg-[#F4F7FE] pb-20 font-sans">
@@ -40,43 +70,55 @@ export default function Network() {
 
       {/* Tabs */}
       <div className="flex bg-white border-b border-gray-100">
-        <button
-          onClick={() => setSearchParams({ tab: 'followers' })}
-          className={`flex-1 py-3 text-sm font-bold text-center border-b-2 transition ${activeTab === 'followers' ? 'border-[#00A3FF] text-[#00A3FF]' : 'border-transparent text-gray-500'}`}
-        >
-          Followers ({user?.followers?.length || 0})
-        </button>
-        <button
-          onClick={() => setSearchParams({ tab: 'following' })}
-          className={`flex-1 py-3 text-sm font-bold text-center border-b-2 transition ${activeTab === 'following' ? 'border-[#00A3FF] text-[#00A3FF]' : 'border-transparent text-gray-500'}`}
-        >
-          Following ({user?.following?.length || 0})
-        </button>
+        {[
+          { id: 'followers', label: `Followers (${data.followers.length})` },
+          { id: 'following', label: `Following (${data.following.length})` },
+          { id: 'companions', label: `Companions (${data.companions.length})` },
+        ].map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setSearchParams({ tab: tab.id })}
+            className={`flex-1 py-3 text-sm font-bold text-center border-b-2 transition ${activeTab === tab.id ? 'border-[#00A3FF] text-[#00A3FF]' : 'border-transparent text-gray-500 hover:bg-gray-50'}`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* List */}
       <div className="p-4 max-w-2xl mx-auto space-y-3">
-        {loading ? (
-          <div className="text-center py-10 text-gray-400 text-sm">Loading...</div>
-        ) : users.length === 0 ? (
-          <div className="text-center py-10 text-gray-400 text-sm">
-            No {activeTab} yet.
-          </div>
-        ) : (
-          users.map((u) => (
-            <div key={u._id} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-center justify-between">
-              <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(`/profile/${u._id}`)}>
-                <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${u.name}`} className="w-12 h-12 rounded-full bg-gray-50" />
-                <div>
-                  <h4 className="text-sm font-bold text-gray-900">{u.name}</h4>
-                  <p className="text-xs text-gray-500">{u.occupation || 'Member'}</p>
+        {activeTab === 'followers' && renderUserList(data.followers, "You don't have any followers yet.")}
+        {activeTab === 'following' && renderUserList(data.following, "You are not following anyone yet.")}
+        
+        {activeTab === 'companions' && (
+          <>
+            {renderUserList(data.companions, "You don't have any Companions yet. Follow your friends back to become Companions!")}
+            
+            {/* Show Suggestions at the bottom of Companions tab */}
+            {data.suggestions.length > 0 && (
+              <div className="mt-8">
+                <h3 className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2">
+                  <UserPlus size={16} className="text-[#00A3FF]" /> Suggested Companions
+                </h3>
+                <div className="space-y-3">
+                  {data.suggestions.map((s) => (
+                    <div key={s._id} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-center justify-between">
+                      <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(`/profile/${s._id}`)}>
+                        <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${s.name}`} className="w-12 h-12 rounded-full bg-gray-50" />
+                        <div>
+                          <h4 className="text-sm font-bold text-gray-900">{s.name}</h4>
+                          <p className="text-[10px] text-gray-500">{s.mutualCount} mutual connections</p>
+                        </div>
+                      </div>
+                      <button onClick={() => handleFollowSuggestion(s._id)} className="text-xs font-bold px-4 py-1.5 rounded-full bg-[#00A3FF] text-white hover:bg-blue-600 transition">
+                        Follow
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
-              <button className="text-xs font-bold px-4 py-1.5 rounded-full bg-blue-50 text-[#00A3FF] hover:bg-blue-100 transition">
-                View
-              </button>
-            </div>
-          ))
+            )}
+          </>
         )}
       </div>
     </div>

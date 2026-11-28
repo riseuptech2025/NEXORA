@@ -50,6 +50,8 @@ export const api = {
   shareJob: (id, token) => request(`/api/social/jobs/${id}/share`, { method: 'PUT', token }),
   submitApplication: (jobId, data, token) => request(`/api/social/jobs/${jobId}/apply`, { method: 'POST', body: data, token }),
   getStories: (token) => request('/api/social/stories', { token }),
+  getNetwork: (token) => request('/api/social/network', { token }),
+  updateProfile: (data, token) => request('/api/auth/update-profile', { method: 'PUT', body: data, token }),
   createStory: async (formData, token) => {
     const res = await fetch(`${import.meta.env.VITE_API_URL}/api/social/stories`, {
       method: 'POST',
@@ -70,15 +72,22 @@ export const api = {
     if (!res.ok) throw new Error('Post creation failed');
     return res.json();
   },
-  uploadBusinessDoc: async (file, token) => {
+   uploadBusinessDoc: async (file, token) => {
     const formData = new FormData();
     formData.append('file', file);
+    
     const res = await fetch(`${import.meta.env.VITE_API_URL}/api/social/business/upload`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: formData,
     });
-    if (!res.ok) throw new Error('Upload failed');
+
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}));
+      throw new Error(errorData.error || 'Upload failed');
+    }
     return res.json();
-  }
+  },
+
+  updateProfile: (data, token) => request('/api/auth/update-profile', { method: 'PUT', body: data, token }),
 };

@@ -1,54 +1,169 @@
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import Cropper from 'react-easy-crop';
 import {
   Mail, MapPin, Calendar, GraduationCap, Globe, Building2, Camera,
-  ShieldCheck, Bell, Settings, Crown, Code2, Heart, MessageCircle, FileText
+  ShieldCheck, Settings, Crown, Code2, Heart, MessageCircle, FileText,
+  Edit3, X, Loader2, Save, Briefcase, Link as LinkIcon, Share, Bookmark, MoreHorizontal,
+  ThumbsUp, Send, Eye
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import DOMPurify from 'dompurify';
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4 } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.08 } } };
 
+const createCroppedImage = async (imageSrc, pixelCrop) => {
+  const image = new Image();
+  image.src = imageSrc;
+  await new Promise((resolve) => { image.onload = resolve; });
+  const canvas = document.createElement('canvas');
+  canvas.width = pixelCrop.width;
+  canvas.height = pixelCrop.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height, 0, 0, pixelCrop.width, pixelCrop.height);
+  return new Promise((resolve) => { canvas.toBlob((blob) => resolve(blob), 'image/jpeg'); });
+};
+
 export default function Profile() {
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const navigate = useNavigate();
   const token = localStorage.getItem('nexora_token');
 
   const [posts, setPosts] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(true);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const fileInputRef = useRef(null);
 
+  // Local state to force UI updates
+  const [localUser, setLocalUser] = useState(user);
+  const [formData, setFormData] = useState({});
+
+  // Cropper State
+  const [imageToCrop, setImageToCrop] = useState(null);
+  const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+  const [showCropper, setShowCropper] = useState(false);
+
+  // Sync local user state whenever Auth context user changes
   useEffect(() => {
-    if (token && user?.id) {
-      api.getUserPosts(user.id, token)
+    if (user) {
+      setLocalUser(user);
+      setFormData({
+        name: user.name || '', profileImageUrl: user.profileImageUrl || '', mobile: user.mobile || '',
+        address: user.address || '', education: user.education || '', occupation: user.occupation || '',
+        company: user.company || '', website: user.website || '', skills: user.skills ? user.skills.join(', ') : '',
+        linkedinUrl: user.linkedinUrl || '', githubUrl: user.githubUrl || '', bio: user.bio || ''
+      });
+    }
+  }, [user]);
+
+  // Fetch posts based on the CURRENT localUser
+  useEffect(() => {
+    if (token && localUser?.id) {
+      api.getUserPosts(localUser.id, token)
         .then(setPosts)
         .catch((err) => console.error("Failed to load posts", err))
         .finally(() => setLoadingPosts(false));
     }
-  }, [token, user]);
+  }, [token, localUser]);
 
-  if (!user) return null;
+  if (!localUser) return null;
 
   const profile = {
-    ...user,
-    gender: user.gender || 'Not provided',
-    dob: user.dob ? new Date(user.dob).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : 'Not provided',
-    address: user.address || 'Not provided',
-    occupation: user.occupation || 'Nexora Member',
-    company: user.company || '',
-    education: user.education || 'Not provided',
-    website: user.website || '',
-    skills: user.skills?.length > 0 ? user.skills : [],
-    // Safely pull unique referral code
-    referralCode: user.referralCode || 'NEX-LOADING',
-    joinedAt: user.createdAt ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Recently',
-    followersCount: Array.isArray(user.followers) ? user.followers.length : 0,
-    followingCount: Array.isArray(user.following) ? user.following.length : 0,
+    ...localUser,
+    gender: localUser.gender || 'Not provided',
+    dob: localUser.dob ? new Date(localUser.dob).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : 'Not provided',
+    address: localUser.address || 'Not provided',
+    occupation: localUser.occupation || 'Nexora Member',
+    company: localUser.company || '',
+    education: localUser.education || 'Not provided',
+    website: localUser.website || '',
+    skills: localUser.skills?.length > 0 ? localUser.skills : [],
+    referralCode: localUser.referralCode || 'NEX-LOADING',
+    joinedAt: localUser.createdAt ? new Date(localUser.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Recently',
+    followersCount: Array.isArray(localUser.followers) ? localUser.followers.length : 0,
+    followingCount: Array.isArray(localUser.following) ? localUser.following.length : 0,
+    profileImageUrl: localUser.profileImageUrl
+  };
+
+  const onFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => { setImageToCrop(reader.result); setShowCropper(true); };
+      reader.readAsDataURL(file);
+    }
+    e.target.value = null; 
+  };
+
+  const onCropComplete = useCallback((croppedArea, croppedAreaPixels) => {
+    setCroppedAreaPixels(croppedAreaPixels);
+  }, []);
+
+  const handleCropDone = async () => {
+    if (!imageToCrop || !croppedAreaPixels) return;
+    setUploadingImage(true);
+    try {
+      const croppedBlob = await createCroppedImage(imageToCrop, croppedAreaPixels);
+      const file = new File([croppedBlob], `profile_${Date.now()}.jpg`, { type: "image/jpeg" });
+      
+      const res = await api.uploadBusinessDoc(file, token);
+      
+      setFormData(prev => ({ ...prev, profileImageUrl: res.url }));
+      setShowCropper(false);
+      setImageToCrop(null);
+    } catch (err) {
+      console.error('Upload Failed:', err);
+      alert('Failed to upload cropped image.');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleSaveProfile = async () => {
+    setIsSaving(true);
+    try {
+      const payload = {
+        ...formData,
+        skills: typeof formData.skills === 'string' 
+          ? formData.skills.split(',').map(s => s.trim()).filter(Boolean) 
+          : formData.skills
+      };
+
+      const res = await api.updateProfile(payload, token);
+      
+      // Update local storage
+      localStorage.setItem('nexora_user', JSON.stringify(res.user));
+      
+      // Update Context
+      if (setUser) setUser(res.user);
+      
+      // Update local state immediately
+      setLocalUser(res.user);
+      setIsEditModalOpen(false);
+      
+    } catch (err) {
+      console.error('Profile Update Failed:', err);
+      alert('Failed to update profile: ' + (err.message || 'Unknown error'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Helper to render post content safely
+  const renderPostContent = (post) => {
+    const safeHtml = DOMPurify.sanitize(post?.content || '', { USE_PROFILES: { html: true } });
+    return <div className="post-rich-content text-sm text-gray-800 leading-relaxed mb-2 break-words" dangerouslySetInnerHTML={{ __html: safeHtml }} />;
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FE] pb-20 font-sans">
+    <div className="min-h-screen bg-[#F4F7FE] pb-20 font-sans relative">
       
       {/* TOP HERO SECTION */}
       <div className="bg-gradient-to-br from-[#031A4A] via-[#0A1C4F] to-[#003B99] rounded-b-[40px] pt-8 pb-8 px-4 relative overflow-hidden shadow-lg">
@@ -66,9 +181,8 @@ export default function Profile() {
               </div>
             </div>
             <div className="flex items-center gap-3">
-              <button onClick={() => navigate('/notifications')} className="relative w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center backdrop-blur-sm hover:bg-white/20 transition">
-                <Bell size={16} className="text-white" />
-                <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-[#031A4A]" />
+              <button onClick={() => setIsEditModalOpen(true)} className="px-4 py-2 rounded-full bg-white/10 border border-white/20 flex items-center justify-center gap-2 backdrop-blur-sm hover:bg-white/20 transition text-white text-xs font-bold">
+                <Edit3 size={14} /> Edit Profile
               </button>
               <button onClick={() => navigate('/settings')} className="w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center backdrop-blur-sm hover:bg-white/20 transition">
                 <Settings size={16} className="text-white" />
@@ -79,9 +193,9 @@ export default function Profile() {
           <div className="flex items-end gap-4 mb-4">
             <div className="relative">
               <div className="w-24 h-24 rounded-full border-4 border-[#00A3FF] bg-[#E6F0FF] shadow-[0_0_20px_rgba(0,163,255,0.4)] overflow-hidden">
-                <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.name}&backgroundColor=E6F0FF`} alt="Profile" className="w-full h-full object-cover" />
+                <img src={profile.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.name}&backgroundColor=E6F0FF`} alt="Profile" className="w-full h-full object-cover" />
               </div>
-              <button className="absolute bottom-0 right-0 w-7 h-7 bg-white text-[#031A4A] rounded-full flex items-center justify-center shadow-md border border-gray-200 hover:scale-110 transition z-20">
+              <button onClick={() => setIsEditModalOpen(true)} className="absolute bottom-0 right-0 w-7 h-7 bg-white text-[#031A4A] rounded-full flex items-center justify-center shadow-md border border-gray-200 hover:scale-110 transition z-20">
                 <Camera size={14} />
               </button>
             </div>
@@ -127,99 +241,137 @@ export default function Profile() {
       </div>
 
       <motion.div initial="hidden" animate="visible" variants={staggerContainer} className="max-w-6xl mx-auto px-4 lg:px-8 mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
         <div className="space-y-6 lg:col-span-2">
+          
+          {/* Personal Info */}
           <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
-              <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Personal Information
-            </h2>
+            <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Personal Information</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Full Name</label>
-                <p className="text-sm font-medium text-gray-800 mt-1">{profile.name}</p>
-              </div>
-              <div>
-                <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Email Address</label>
-                <p className="text-sm font-medium text-gray-800 mt-1 flex items-center gap-1.5">{profile.email} <ShieldCheck size={14} className="text-green-500" /></p>
-              </div>
-              <div>
-                <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Gender</label>
-                <p className={`text-sm font-medium mt-1 ${profile.gender === 'Not provided' ? 'text-gray-400 italic' : 'text-gray-800'}`}>{profile.gender}</p>
-              </div>
-              <div>
-                <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Date of Birth</label>
-                <p className={`text-sm font-medium mt-1 flex items-center gap-1.5 ${profile.dob === 'Not provided' ? 'text-gray-400 italic' : 'text-gray-800'}`}>
-                  <Calendar size={14} className="text-gray-400" /> {profile.dob}
-                </p>
-              </div>
+              <div><label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Full Name</label><p className="text-sm font-medium text-gray-800 mt-1">{profile.name}</p></div>
+              <div><label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Email Address</label><p className="text-sm font-medium text-gray-800 mt-1 flex items-center gap-1.5">{profile.email} <ShieldCheck size={14} className="text-green-500" /></p></div>
+              <div><label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Mobile Number</label><p className="text-sm font-medium text-gray-800 mt-1">{profile.mobile || 'Not provided'}</p></div>
+              <div><label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Date of Birth</label><p className="text-sm font-medium text-gray-800 mt-1 flex items-center gap-1.5"><Calendar size={14} className="text-gray-400" /> {profile.dob}</p></div>
             </div>
           </motion.div>
 
+          {/* Professional Details */}
           <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
-              <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Professional Details
-            </h2>
+            <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Professional Details</h2>
             <div className="space-y-4">
               <div className="flex items-start gap-4">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
-                  <GraduationCap size={20} className="text-blue-600" />
-                </div>
-                <div>
-                  <h4 className={`text-sm font-bold ${profile.education === 'Not provided' ? 'text-gray-400 italic' : 'text-gray-900'}`}>{profile.education}</h4>
-                  <p className="text-xs text-gray-500">Highest Education</p>
-                </div>
+                <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0"><GraduationCap size={20} className="text-blue-600" /></div>
+                <div><h4 className="text-sm font-bold text-gray-900">{profile.education}</h4><p className="text-xs text-gray-500">Highest Education</p></div>
               </div>
               {profile.company && (
                 <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center shrink-0">
-                    <Building2 size={20} className="text-purple-600" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-gray-900">{profile.company}</h4>
-                    <p className="text-xs text-gray-500">Company / Organization</p>
-                  </div>
+                  <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center shrink-0"><Building2 size={20} className="text-purple-600" /></div>
+                  <div><h4 className="text-sm font-bold text-gray-900">{profile.company}</h4><p className="text-xs text-gray-500">Company / Organization</p></div>
+                </div>
+              )}
+              {profile.bio && (
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center shrink-0"><Briefcase size={20} className="text-amber-600" /></div>
+                  <div><h4 className="text-sm font-bold text-gray-900">{profile.bio}</h4><p className="text-xs text-gray-500">Experience</p></div>
+                </div>
+              )}
+              {profile.website && (
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center shrink-0"><Globe size={20} className="text-green-600" /></div>
+                  <div><a href={profile.website} target="_blank" rel="noreferrer" className="text-sm font-bold text-[#00A3FF] hover:underline">{profile.website}</a><p className="text-xs text-gray-500">Website</p></div>
+                </div>
+              )}
+              {profile.linkedinUrl && (
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0"><LinkIcon size={20} className="text-[#0A66C2]" /></div>
+                  <div><a href={profile.linkedinUrl} target="_blank" rel="noreferrer" className="text-sm font-bold text-[#00A3FF] hover:underline">LinkedIn Profile</a><p className="text-xs text-gray-500">Professional Network</p></div>
+                </div>
+              )}
+              {profile.githubUrl && (
+                <div className="flex items-start gap-4">
+                  <div className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center shrink-0"><Code2 size={20} className="text-gray-800" /></div>
+                  <div><a href={profile.githubUrl} target="_blank" rel="noreferrer" className="text-sm font-bold text-[#00A3FF] hover:underline">GitHub Profile</a><p className="text-xs text-gray-500">Code Repository</p></div>
                 </div>
               )}
             </div>
           </motion.div>
 
+          {/* Skills */}
           {profile.skills.length > 0 && (
             <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-              <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
-                <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Skills
-              </h2>
+              <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Skills</h2>
               <div className="flex flex-wrap gap-2">
-                {profile.skills.map((skill, index) => (
-                  <span key={index} className="bg-[#E6F0FF] text-[#0055FF] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5"><Code2 size={12} /> {skill}</span>
-                ))}
+                {profile.skills.map((skill, index) => (<span key={index} className="bg-[#E6F0FF] text-[#0055FF] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5"><Code2 size={12} /> {skill}</span>))}
               </div>
             </motion.div>
           )}
 
-          <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
-              <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> My Posts
-            </h2>
-            {loadingPosts ? (
-              <div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>
-            ) : posts.length === 0 ? (
-              <div className="text-center py-6 text-gray-400 text-sm">You haven't posted anything yet.</div>
-            ) : (
-              <div className="space-y-4">
-                {posts.map(post => (
-                  <div key={post._id} className="border border-gray-100 rounded-xl p-4 bg-gray-50/50 hover:bg-gray-50 transition">
-                    <p className="text-sm text-gray-800 mb-2 whitespace-pre-wrap">{post.content}</p>
-                    {post.mediaUrl && post.mediaType === 'image' && <img src={post.mediaUrl} alt="Post" className="w-full max-h-64 object-cover rounded-lg mb-3" />}
-                    {post.mediaUrl && post.mediaType === 'video' && <video src={post.mediaUrl} controls className="w-full max-h-64 rounded-lg mb-3" />}
-                    {post.mediaUrl && post.mediaType === 'pdf' && <a href={post.mediaUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-sm text-blue-500 font-bold bg-white p-3 rounded-lg border mb-3 hover:bg-gray-50 transition"><FileText size={16} /> View PDF</a>}
-                    <div className="flex items-center gap-4 text-xs text-gray-500 mt-2 pt-3 border-t border-gray-200/60">
-                      <span className="flex items-center gap-1"><Heart size={14} /> {post.likes?.length || 0}</span>
-                      <span className="flex items-center gap-1"><MessageCircle size={14} /> {post.comments?.length || 0}</span>
-                      <span className="ml-auto text-[10px]">{new Date(post.createdAt).toLocaleDateString()}</span>
+          {/* MY POSTS (Beautiful Post Cards) */}
+          <motion.div variants={fadeInUp} className="space-y-4">
+            <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> My Posts</h2>
+            {loadingPosts ? (<div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>) 
+            : posts.length === 0 ? (<div className="text-center py-6 bg-white rounded-2xl text-gray-400 text-sm">You haven't posted anything yet.</div>) 
+            : (
+              posts.map(post => {
+                const isLiked = post.likes?.includes(user.id);
+                const isSaved = post.saves?.includes(user.id);
+                return (
+                  <div key={post._id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    {/* Post Header */}
+                    <div className="p-4 flex items-center justify-between">
+                      <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(`/profile`)}>
+                        <img src={profile.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.name}&backgroundColor=003B99`} alt="User" className="w-10 h-10 rounded-full border border-gray-200" />
+                        <div>
+                          <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1">
+                            {profile.name} <ShieldCheck size={14} className="text-[#00A3FF] fill-[#00A3FF]/20" />
+                          </h3>
+                          <p className="text-[10px] text-gray-500 flex items-center gap-1 mt-0.5">
+                            {new Date(post.createdAt).toLocaleDateString()} • <Globe size={10} /> Public
+                          </p>
+                        </div>
+                      </div>
+                      <button className="text-gray-400"><MoreHorizontal size={20} /></button>
+                    </div>
+
+                    {/* Post Content */}
+                    <div className="px-4 pb-3">{renderPostContent(post)}</div>
+
+                    {/* Post Media */}
+                    {post.mediaUrl && post.mediaType === 'image' && (
+                      <div className="w-full max-h-96 overflow-hidden bg-gray-100">
+                        <img src={post.mediaUrl} alt="Post Media" className="w-full h-full max-h-96 object-cover" />
+                      </div>
+                    )}
+                    {post.mediaUrl && post.mediaType === 'video' && (
+                      <div className="w-full max-h-96 overflow-hidden bg-black">
+                        <video src={post.mediaUrl} controls className="w-full h-full max-h-96" />
+                      </div>
+                    )}
+
+                    {/* Post Stats */}
+                    <div className="px-4 py-2 flex items-center justify-between text-[10px] text-gray-500 border-b border-gray-100">
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1">
+                          <span className="bg-[#00A3FF] text-white rounded-full w-4 h-4 flex items-center justify-center text-[8px]"><Heart size={10} className="fill-white" /></span>
+                          <span className="ml-0.5 font-medium">{post.likes?.length || 0}</span>
+                        </div>
+                      </div>
+                      <div className="flex gap-2 font-medium">
+                        <span>{post.comments?.length || 0} comments</span> • <span>{post.shares || 0} shares</span>
+                      </div>
+                    </div>
+
+                    {/* Post Actions */}
+                    <div className="px-2 py-1 flex items-center justify-between">
+                      <button className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition ${isLiked ? 'text-[#00A3FF] bg-blue-50' : 'text-gray-600 hover:bg-gray-50'}`}>
+                        {isLiked ? <Heart size={16} className="fill-[#00A3FF]" /> : <Heart size={16} />} Like
+                      </button>
+                      <button className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><MessageCircle size={16} /> Comment</button>
+                      <button className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><Share size={16} /> Share</button>
+                      <button className={`px-3 py-2 transition ${isSaved ? 'text-[#00A3FF]' : 'text-gray-400 hover:text-gray-600'}`}><Bookmark size={16} className={isSaved ? 'fill-[#00A3FF]' : ''} /></button>
                     </div>
                   </div>
-                ))}
-              </div>
+                );
+              })
             )}
           </motion.div>
         </div>
@@ -227,35 +379,140 @@ export default function Profile() {
         <div className="space-y-6">
           <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
             <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><MapPin size={18} className="text-[#00A3FF]" /> Location</h2>
-            <p className={`text-sm leading-relaxed ${profile.address === 'Not provided' ? 'text-gray-400 italic' : 'text-gray-600'}`}>{profile.address}</p>
+            <p className="text-sm leading-relaxed text-gray-600">{profile.address}</p>
           </motion.div>
-
-          {/* Referral Card */}
           <motion.div variants={fadeInUp} className="bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-6 shadow-lg text-white relative overflow-hidden">
             <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl -mr-10 -mt-10" />
             <h3 className="font-bold text-lg mb-1 relative z-10">Invite Friends</h3>
             <p className="text-blue-200 text-xs mb-4 relative z-10">Share your code and earn 5 coins per friend.</p>
             <div className="bg-white/10 border border-white/20 rounded-xl p-3 flex items-center justify-between relative z-10">
-              <span className="font-mono text-sm tracking-widest font-bold uppercase">
-                {profile.referralCode}
-              </span>
-              <button 
-                onClick={() => { 
-                  navigator.clipboard.writeText(profile.referralCode); 
-                  alert('Code copied!'); 
-                }} 
-                className="bg-white text-[#031A4A] text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-gray-100 transition"
-              >
-                Copy
-              </button>
+              <span className="font-mono text-sm tracking-widest font-bold uppercase">{profile.referralCode}</span>
+              <button onClick={() => { navigator.clipboard.writeText(profile.referralCode); alert('Code copied!'); }} className="bg-white text-[#031A4A] text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-gray-100 transition">Copy</button>
             </div>
           </motion.div>
-
-          <motion.div variants={fadeInUp} className="text-center">
-            <p className="text-xs text-gray-400 font-medium">Member since {profile.joinedAt}</p>
-          </motion.div>
+          <motion.div variants={fadeInUp} className="text-center"><p className="text-xs text-gray-400 font-medium">Member since {profile.joinedAt}</p></motion.div>
         </div>
       </motion.div>
+
+      {/* EDIT PROFILE MODAL */}
+      <AnimatePresence>
+        {isEditModalOpen && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl relative">
+              
+              <div className="sticky top-0 bg-white px-6 py-4 border-b border-gray-100 flex items-center justify-between z-10">
+                <h2 className="text-xl font-bold text-gray-900">Edit Profile</h2>
+                <button onClick={() => setIsEditModalOpen(false)} className="p-2 bg-gray-50 rounded-full hover:bg-gray-100 transition"><X size={20} className="text-gray-500" /></button>
+              </div>
+
+              <div className="p-6 space-y-6">
+                
+                {/* Profile Image Upload */}
+                <div className="flex flex-col items-center gap-3">
+                  <div className="relative">
+                    <img src={formData.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${formData.name}`} className="w-24 h-24 rounded-full border-4 border-[#00A3FF] object-cover" />
+                    <button onClick={() => fileInputRef.current?.click()} className="absolute bottom-0 right-0 w-8 h-8 bg-[#00A3FF] text-white rounded-full flex items-center justify-center border-2 border-white shadow-md">
+                      {uploadingImage ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
+                    </button>
+                    <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={onFileChange} />
+                  </div>
+                  <p className="text-xs text-gray-500">Tap to change profile picture</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-1 block">Full Name</label>
+                    <input type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-1 block">Mobile Number</label>
+                    <input type="text" value={formData.mobile} onChange={e => setFormData({...formData, mobile: e.target.value})} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-1 block">Address</label>
+                    <input type="text" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-1 block">Occupation</label>
+                    <input type="text" value={formData.occupation} onChange={e => setFormData({...formData, occupation: e.target.value})} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-1 block">Company</label>
+                    <input type="text" value={formData.company} onChange={e => setFormData({...formData, company: e.target.value})} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-1 block">Education (School, Undergraduate, Graduation)</label>
+                    <input type="text" value={formData.education} onChange={e => setFormData({...formData, education: e.target.value})} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-1 block">Skills (Comma separated)</label>
+                    <input type="text" value={formData.skills} onChange={e => setFormData({...formData, skills: e.target.value})} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-1 block">Experience</label>
+                    <input type="text" value={formData.bio} onChange={e => setFormData({...formData, bio: e.target.value})} className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                </div>
+
+                {/* Social Links */}
+                <div className="space-y-3 pt-4 border-t border-gray-100">
+                  <h3 className="text-sm font-bold text-gray-900">Social Links</h3>
+                  <div className="flex items-center gap-2">
+                    <LinkIcon size={18} className="text-gray-400" />
+                    <input type="text" placeholder="Website URL" value={formData.website} onChange={e => setFormData({...formData, website: e.target.value})} className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-[18px] text-center font-bold text-[#0A66C2]">in</span>
+                    <input type="text" placeholder="LinkedIn Profile URL" value={formData.linkedinUrl} onChange={e => setFormData({...formData, linkedinUrl: e.target.value})} className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Code2 size={18} className="text-gray-800" />
+                    <input type="text" placeholder="GitHub Profile URL" value={formData.githubUrl} onChange={e => setFormData({...formData, githubUrl: e.target.value})} className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-[#00A3FF] outline-none" />
+                  </div>
+                </div>
+
+                <button onClick={handleSaveProfile} disabled={isSaving} className="w-full bg-[#00A3FF] text-white py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-blue-600 transition shadow-md disabled:opacity-50 mt-4">
+                  {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} Save Changes
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* IMAGE CROPPER MODAL */}
+      {showCropper && imageToCrop && (
+        <div className="fixed inset-0 bg-black/80 z-[200] flex flex-col items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white rounded-2xl overflow-hidden shadow-2xl flex flex-col">
+            <div className="p-4 border-b flex justify-between items-center">
+              <h3 className="font-bold text-gray-900">Crop Profile Picture</h3>
+              <button onClick={() => { setShowCropper(false); setImageToCrop(null); }} className="p-2 hover:bg-gray-100 rounded-full"><X size={20} /></button>
+            </div>
+            <div className="relative w-full h-80 bg-gray-900">
+              <Cropper
+                image={imageToCrop}
+                crop={crop}
+                zoom={zoom}
+                aspect={1}
+                cropShape="round"
+                showGrid={false}
+                onCropChange={setCrop}
+                onCropComplete={onCropComplete}
+                onZoomChange={setZoom}
+              />
+            </div>
+            <div className="p-4 space-y-4">
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 block">Zoom</label>
+                <input type="range" value={zoom} min={1} max={3} step={0.1} onChange={(e) => setZoom(e.target.value)} className="w-full accent-[#00A3FF]" />
+              </div>
+              <button onClick={handleCropDone} disabled={uploadingImage} className="w-full bg-[#00A3FF] text-white py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-blue-600 transition">
+                {uploadingImage ? <Loader2 className="animate-spin" size={18} /> : 'Done & Upload'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

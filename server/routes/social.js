@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const { getMyBusiness, registerBusiness, uploadBusinessDoc, getJobDetails, toggleJobLike,submitApplication, toggleJobSave, addJobComment, shareJob, createStory, getStories  } = require('../controllers/socialController');
+const { getMyBusiness, registerBusiness, uploadBusinessDoc, getJobDetails, toggleJobLike,submitApplication, toggleJobSave, addJobComment, shareJob, createStory, getStories, getNetwork  } = require('../controllers/socialController');
 const { getBusinessDashboard, createJob, deleteJob, updateApplicationStatus } = require('../controllers/businessController');
 const { 
   toggleFollow, getUserProfile, getSuggestions, 
@@ -55,5 +55,7 @@ router.put('/jobs/:id/save', requireAuth, toggleJobSave);
 router.post('/jobs/:id/comment', requireAuth, addJobComment);
 router.put('/jobs/:id/share', requireAuth, shareJob);
 router.get('/stories', requireAuth, getStories);
+
+router.get('/network', requireAuth, getNetwork);
 
 module.exports = router;

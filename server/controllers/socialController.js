@@ -670,23 +670,74 @@ exports.registerBusiness = async (req, res) => {
 };
 
 // --- UPLOAD BUSINESS DOCUMENT (To Cloudinary) ---
+// In server/controllers/socialController.js
+
 exports.uploadBusinessDoc = async (req, res) => {
   try {
-    if (!req.file) return res.status(400).json({ error: 'No file provided' });
+    if (!req.file) {
+      console.error('Upload Error: No file provided');
+      return res.status(400).json({ error: 'No file provided' });
+    }
 
-    // Upload to Cloudinary
+    console.log('Uploading file:', req.file.originalname, 'Size:', req.file.size);
+
     const result = await new Promise((resolve, reject) => {
       const uploadStream = cloudinary.uploader.upload_stream(
-        { resource_type: 'auto', folder: 'nexora_business_docs' },
+        { resource_type: 'auto', folder: 'nexora_profiles' }, // Changed folder for profiles
         (error, result) => {
-          if (error) reject(error);
-          else resolve(result);
+          if (error) {
+            console.error('Cloudinary Error:', error);
+            reject(error);
+          } else {
+            resolve(result);
+          }
         }
       );
       uploadStream.end(req.file.buffer);
     });
 
+    console.log('Upload successful:', result.secure_url);
     res.status(200).json({ url: result.secure_url });
+  } catch (err) {
+    console.error('Upload API Error:', err.message);
+    res.status(500).json({ error: err.message || 'Upload failed' });
+  }
+};
+
+
+
+
+// --- GET NETWORK (Followers, Following, Companions, Suggestions) ---
+exports.getNetwork = async (req, res) => {
+  try {
+    const currentUser = await User.findById(req.userId)
+      .populate('followers', 'name occupation')
+      .populate('following', 'name occupation');
+
+    if (!currentUser) return res.status(404).json({ error: 'User not found' });
+
+    const followers = currentUser.followers;
+    const following = currentUser.following;
+
+    // Companions = Users who are in BOTH followers and following
+    const companionIds = new Set(followers.map(f => f._id.toString()));
+    const companions = following.filter(f => companionIds.has(f._id.toString()));
+
+    // Suggestions = Users I don't follow (for the bottom of Companions tab)
+    const followingIds = following.map(f => f._id.toString());
+    const excludedIds = [...followingIds, req.userId];
+    
+    // We reuse the existing getSuggestions logic but inline it for speed
+    const potentialUsers = await User.find({ _id: { $nin: excludedIds } })
+      .select('name occupation followers')
+      .limit(10);
+
+    const suggestions = potentialUsers.map(user => {
+      const mutuals = user.followers.filter(f => currentUser.following.includes(f));
+      return { ...user.toObject(), mutualCount: mutuals.length };
+    }).sort((a, b) => b.mutualCount - a.mutualCount);
+
+    res.status(200).json({ followers, following, companions, suggestions });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
