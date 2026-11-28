@@ -230,13 +230,24 @@ export default function Discover() {
 
   // --- GROUP STORIES BY USER ---
   const groupedStories = stories.reduce((acc, story) => {
-    const authorId = story.author._id;
-    if (!acc[authorId]) {
-      acc[authorId] = { author: story.author, stories: [] };
-    }
-    acc[authorId].stories.push(story);
-    return acc;
-  }, {});
+  const author = story?.author;
+
+  if (!author?._id) return acc;
+
+  const authorId = author._id;
+
+  if (!acc[authorId]) {
+    acc[authorId] = {
+      author,
+      stories: []
+    };
+  }
+
+  acc[authorId].stories.push(story);
+
+  return acc;
+}, {});
+
   const storyGroups = Object.values(groupedStories);
 
   // Story Navigation
@@ -265,10 +276,10 @@ export default function Discover() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <button className="relative w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center">
-              <Bell size={16} className="text-white" />
-              <span className="absolute top-0 right-0 w-3.5 h-3.5 bg-red-500 rounded-full border-2 border-[#0A1C4F] flex items-center justify-center text-[8px] font-bold text-white">3</span>
-            </button>
+            <button onClick={() => navigate('/notifications')} className="relative w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center backdrop-blur-sm hover:bg-white/20 transition">
+                <Bell size={16} className="text-white" />
+                <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-[#031A4A]" />
+              </button>
             <button className="w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center">
               <MessageSquare size={16} className="text-white" />
             </button>
@@ -349,7 +360,10 @@ export default function Discover() {
                   </div>
                 )}
               </div>
-              <span className="text-[10px] font-bold text-gray-700 mt-1.5 truncate w-20 text-center">{group.author.name.split(' ')[0]}</span>
+              <span className="text-[10px] font-bold text-gray-700 mt-1.5 truncate w-20 text-center">
+  {(typeof group.author?.name === 'string' &&
+    group.author.name.trim().split(/\s+/)[0]) || 'User'}
+</span>
             </motion.div>
           ))}
         </motion.div>
@@ -472,7 +486,7 @@ export default function Discover() {
                         {suggestions.map((s) => (
                           <div key={s._id} className="flex flex-col items-center min-w-[80px]">
                             <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${s.name}`} className="w-14 h-14 rounded-full bg-gray-100 border-2 border-white shadow-sm cursor-pointer hover:opacity-80 transition" onClick={() => navigate(`/profile/${s._id}`)} />
-                            <span className="text-[11px] font-bold text-gray-800 mt-1 truncate w-20 text-center">{s.name.split(' ')[0]}</span>
+                            <span className="text-[11px] font-bold text-gray-800 mt-1 truncate w-20 text-center">{(typeof s.name === 'string' && s.name.trim().split(/\s+/)[0]) || 'User'}</span>
                             <button onClick={() => handleFollowSuggestion(s._id)} className="text-[10px] font-bold text-[#00A3FF] bg-blue-50 px-4 py-1 rounded-full hover:bg-blue-100 transition mt-1">Follow</button>
                           </div>
                         ))}
