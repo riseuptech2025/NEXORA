@@ -6,7 +6,8 @@ import {
   Mail, MapPin, Calendar, GraduationCap, Globe, Building2, Camera,
   ShieldCheck, Settings, Crown, Code2, Heart, MessageCircle, FileText,
   Edit3, X, Loader2, Save, Briefcase, Link as LinkIcon, Share, Bookmark, MoreHorizontal,
-  ThumbsUp, Send, Eye, Users, Lock
+  ThumbsUp, Send, Eye, Users, Lock, LayoutDashboard, User, BookmarkCheck,
+  BriefcaseBusiness, Clock, CheckCircle, XCircle, MapPin as MapPinIcon
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
@@ -15,7 +16,6 @@ import DOMPurify from 'dompurify';
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4 } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.08 } } };
 
-// Visibility metadata
 const visibilityMeta = {
   public:     { icon: Globe, label: 'Public',     color: 'text-green-600', bg: 'bg-green-50' },
   companions: { icon: Users, label: 'Companions', color: 'text-blue-600',  bg: 'bg-blue-50' },
@@ -40,17 +40,21 @@ export default function Profile() {
   const token = localStorage.getItem('nexora_token');
 
   const [posts, setPosts] = useState([]);
+  const [savedPosts, setSavedPosts] = useState([]);
+  const [appliedJobs, setAppliedJobs] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(true);
+  const [loadingSaved, setLoadingSaved] = useState(true);
+  const [loadingApplied, setLoadingApplied] = useState(true);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef(null);
 
-  // Local state
+  // ✅ NEW: Active tab
+  const [activeTab, setActiveTab] = useState('About');
+
   const [localUser, setLocalUser] = useState(user);
   const [formData, setFormData] = useState({});
-
-  // ✅ NEW: expanded posts state for truncation
   const [expandedPosts, setExpandedPosts] = useState({});
 
   // Cropper State
@@ -60,7 +64,6 @@ export default function Profile() {
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
   const [showCropper, setShowCropper] = useState(false);
 
-  // Sync local user
   useEffect(() => {
     if (user) {
       setLocalUser(user);
@@ -82,6 +85,28 @@ export default function Profile() {
         .finally(() => setLoadingPosts(false));
     }
   }, [token, localUser]);
+
+  // ✅ NEW: Fetch saved posts
+  useEffect(() => {
+    if (token) {
+      // Adjust to your actual API method name
+      api.getSavedPosts?.(token)
+        .then(setSavedPosts)
+        .catch((err) => console.error("Failed to load saved posts", err))
+        .finally(() => setLoadingSaved(false));
+    }
+  }, [token]);
+
+  // ✅ NEW: Fetch applied jobs
+  useEffect(() => {
+    if (token) {
+      // Adjust to your actual API method name
+      api.getMyApplications?.(token)
+        .then(setAppliedJobs)
+        .catch((err) => console.error("Failed to load applied jobs", err))
+        .finally(() => setLoadingApplied(false));
+    }
+  }, [token]);
 
   if (!localUser) return null;
 
@@ -156,7 +181,6 @@ export default function Profile() {
     }
   };
 
-  // ✅ UPDATED: 25-word truncation with Read More
   const renderPostContent = (post, isModal = false) => {
     const safeHtml = DOMPurify.sanitize(post?.content || '', {
       USE_PROFILES: { html: true },
@@ -193,7 +217,6 @@ export default function Profile() {
     );
   };
 
-  // ✅ NEW: handle visibility change
   const handleVisibilityChange = async (postId, newVisibility) => {
     try {
       const res = await api.updatePostVisibility(postId, newVisibility, token);
@@ -204,27 +227,116 @@ export default function Profile() {
     }
   };
 
+  // ✅ Reusable Post Card (used in both Posts and Saved Posts tabs)
+  const renderPostCard = (post, showVisibilityControl = false) => {
+    const isLiked = post.likes?.includes(user.id);
+    const isSaved = post.saves?.includes(user.id);
+    const vMeta = visibilityMeta[post.visibility || 'public'];
+    const VIcon = vMeta.icon;
+
+    return (
+      <div key={post._id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="p-4 flex items-center justify-between">
+          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(`/profile`)}>
+            <img src={profile.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.name}&backgroundColor=003B99`} alt="User" className="w-10 h-10 rounded-full border border-gray-200" />
+            <div>
+              <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1">
+                {profile.name} <ShieldCheck size={14} className="text-[#00A3FF] fill-[#00A3FF]/20" />
+              </h3>
+              <p className="text-[10px] text-gray-500 flex items-center gap-1 mt-0.5">
+                {new Date(post.createdAt).toLocaleDateString()} •{' '}
+                <VIcon size={10} className={vMeta.color} />
+                <span className={vMeta.color}>{vMeta.label}</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {showVisibilityControl && (
+              <select
+                value={post.visibility || 'public'}
+                onChange={(e) => handleVisibilityChange(post._id, e.target.value)}
+                className="text-[10px] font-bold bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 outline-none focus:ring-2 focus:ring-[#00A3FF]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <option value="public">🌍 Public</option>
+                <option value="companions">👥 Companions</option>
+                <option value="private">🔒 Private</option>
+              </select>
+            )}
+            <button className="text-gray-400"><MoreHorizontal size={20} /></button>
+          </div>
+        </div>
+
+        <div className="px-4 pb-3">{renderPostContent(post)}</div>
+
+        {post.mediaUrl && post.mediaType === 'image' && (
+          <div className="w-full max-h-96 overflow-hidden bg-gray-100">
+            <img src={post.mediaUrl} alt="Post Media" className="w-full h-full max-h-96 object-cover" />
+          </div>
+        )}
+        {post.mediaUrl && post.mediaType === 'video' && (
+          <div className="w-full max-h-96 overflow-hidden bg-black">
+            <video src={post.mediaUrl} controls className="w-full h-full max-h-96" />
+          </div>
+        )}
+
+        <div className="px-4 py-2 flex items-center justify-between text-[10px] text-gray-500 border-b border-gray-100">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
+              <span className="bg-[#00A3FF] text-white rounded-full w-4 h-4 flex items-center justify-center text-[8px]"><Heart size={10} className="fill-white" /></span>
+              <span className="ml-0.5 font-medium">{post.likes?.length || 0}</span>
+            </div>
+          </div>
+          <div className="flex gap-2 font-medium">
+            <span>{post.comments?.length || 0} comments</span> • <span>{post.shares || 0} shares</span>
+          </div>
+        </div>
+
+        <div className="px-2 py-1 flex items-center justify-between">
+          <button className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition ${isLiked ? 'text-[#00A3FF] bg-blue-50' : 'text-gray-600 hover:bg-gray-50'}`}>
+            {isLiked ? <Heart size={16} className="fill-[#00A3FF]" /> : <Heart size={16} />} Like
+          </button>
+          <button className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><MessageCircle size={16} /> Comment</button>
+          <button className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><Share size={16} /> Share</button>
+          <button className={`px-3 py-2 transition ${isSaved ? 'text-[#00A3FF]' : 'text-gray-400 hover:text-gray-600'}`}><Bookmark size={16} className={isSaved ? 'fill-[#00A3FF]' : ''} /></button>
+        </div>
+      </div>
+    );
+  };
+
+  // ✅ Tab configuration
+  const navItems = [
+    { id: 'About', icon: User, label: 'About' },
+    { id: 'Posts', icon: LayoutDashboard, label: 'Posts' },
+    { id: 'Saved', icon: BookmarkCheck, label: 'Saved' },
+    { id: 'Applied', icon: BriefcaseBusiness, label: 'Applied' },
+  ];
+
   return (
     <div className="min-h-screen bg-[#F4F7FE] pb-20 font-sans relative">
 
-      {/* TOP HERO SECTION */}
-      <div className="bg-gradient-to-br from-[#031A4A] via-[#0A1C4F] to-[#003B99] rounded-b-[40px] pt-8 pb-8 px-4 relative overflow-hidden shadow-lg">
-        <div className="absolute top-10 right-0 w-64 h-64 opacity-20 pointer-events-none">
+      {/* =============================================
+          HERO SECTION — navbar lives here (matching Business page)
+      ============================================= */}
+      <div className="bg-gradient-to-br from-[#031A4A] via-[#0A1C4F] to-[#003B99] rounded-b-[32px] sm:rounded-b-[40px] pt-6 sm:pt-8 pb-6 sm:pb-8 px-4 relative overflow-hidden shadow-lg">
+        <div className="absolute top-10 right-0 w-48 h-48 sm:w-64 sm:h-64 opacity-20 pointer-events-none">
           <img src="/logo.png" alt="bg" className="w-full h-full object-contain filter blur-[2px] scale-150 translate-x-10" />
         </div>
 
         <div className="max-w-6xl mx-auto relative z-10">
-          <div className="flex items-center justify-between mb-8">
+          {/* Top bar */}
+          <div className="flex items-center justify-between mb-6 sm:mb-8">
             <div className="flex items-center gap-2">
-              <img src="/logo.png" alt="Nexora" className="w-8 h-8 rounded-full border border-white/30 bg-white object-contain p-0.5" />
+              <img src="/logo.png" alt="Nexora" className="w-8 h-8 rounded-full border border-white/30 bg-white object-contain p-0.5 shrink-0" />
               <div className="flex flex-col">
-                <span className="text-white font-extrabold text-lg tracking-[0.1em] leading-none">NEXORA</span>
-                <span className="text-[#00A3FF] text-[7px] tracking-[0.3em] font-semibold uppercase mt-1">by Riseup-Tech</span>
+                <span className="text-white font-extrabold text-sm sm:text-lg tracking-[0.1em] leading-none">PROFILE</span>
+                <span className="text-[#00A3FF] text-[7px] tracking-[0.3em] font-semibold uppercase mt-1">My Account</span>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <button onClick={() => setIsEditModalOpen(true)} className="px-4 py-2 rounded-full bg-white/10 border border-white/20 flex items-center justify-center gap-2 backdrop-blur-sm hover:bg-white/20 transition text-white text-xs font-bold">
-                <Edit3 size={14} /> Edit Profile
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button onClick={() => setIsEditModalOpen(true)} className="px-3 sm:px-4 py-2 rounded-full bg-white/10 border border-white/20 flex items-center justify-center gap-2 backdrop-blur-sm hover:bg-white/20 transition text-white text-xs font-bold">
+                <Edit3 size={14} /> <span className="hidden sm:inline">Edit Profile</span>
               </button>
               <button onClick={() => navigate('/settings')} className="w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center backdrop-blur-sm hover:bg-white/20 transition">
                 <Settings size={16} className="text-white" />
@@ -232,236 +344,315 @@ export default function Profile() {
             </div>
           </div>
 
-          <div className="flex items-end gap-4 mb-4">
-            <div className="relative">
-              <div className="w-24 h-24 rounded-full border-4 border-[#00A3FF] bg-[#E6F0FF] shadow-[0_0_20px_rgba(0,163,255,0.4)] overflow-hidden">
+          {/* Profile row */}
+          <div className="flex items-end gap-3 sm:gap-4 mb-4">
+            <div className="relative shrink-0">
+              <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-full border-4 border-[#00A3FF] bg-[#E6F0FF] shadow-[0_0_20px_rgba(0,163,255,0.4)] overflow-hidden">
                 <img src={profile.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.name}&backgroundColor=E6F0FF`} alt="Profile" className="w-full h-full object-cover" />
               </div>
-              <button onClick={() => setIsEditModalOpen(true)} className="absolute bottom-0 right-0 w-7 h-7 bg-white text-[#031A4A] rounded-full flex items-center justify-center shadow-md border border-gray-200 hover:scale-110 transition z-20">
-                <Camera size={14} />
+              <button onClick={() => setIsEditModalOpen(true)} className="absolute bottom-0 right-0 w-6 h-6 sm:w-7 sm:h-7 bg-white text-[#031A4A] rounded-full flex items-center justify-center shadow-md border border-gray-200 hover:scale-110 transition z-20">
+                <Camera size={12} />
               </button>
             </div>
 
-            <div className="flex-1 pb-1">
-              <h1 className="text-xl font-bold text-white flex items-center gap-1">
-                {profile.name} <ShieldCheck size={16} className="text-[#00A3FF] fill-[#00A3FF]/20" />
+            <div className="flex-1 pb-1 min-w-0">
+              <h1 className="text-base sm:text-xl font-bold text-white flex items-center gap-1 min-w-0">
+                <span className="truncate max-w-[180px] sm:max-w-none">{profile.name}</span>
+                <ShieldCheck size={14} className="text-[#00A3FF] fill-[#00A3FF]/20 shrink-0 sm:w-4 sm:h-4" />
               </h1>
-              <p className="text-[#00A3FF] text-xs font-semibold mt-0.5">
+              <p className="text-[#00A3FF] text-[11px] sm:text-xs font-semibold mt-0.5 truncate">
                 {profile.occupation} {profile.company ? `• ${profile.company}` : ''}
               </p>
 
-              <div className="flex items-center gap-5 mt-3">
+              <div className="flex items-center gap-3 sm:gap-5 mt-2 sm:mt-3">
                 <div className="flex flex-col items-center">
-                  <span className="text-white font-bold text-sm">{posts.length}</span>
-                  <span className="text-blue-200 text-[10px] uppercase tracking-wider">Posts</span>
+                  <span className="text-white font-bold text-xs sm:text-sm">{posts.length}</span>
+                  <span className="text-blue-200 text-[9px] sm:text-[10px] uppercase tracking-wider">Posts</span>
                 </div>
                 <div onClick={() => navigate('/network?tab=followers')} className="flex flex-col items-center cursor-pointer hover:opacity-80 transition">
-                  <span className="text-white font-bold text-sm">{profile.followersCount}</span>
-                  <span className="text-blue-200 text-[10px] uppercase tracking-wider">Followers</span>
+                  <span className="text-white font-bold text-xs sm:text-sm">{profile.followersCount}</span>
+                  <span className="text-blue-200 text-[9px] sm:text-[10px] uppercase tracking-wider">Followers</span>
                 </div>
                 <div onClick={() => navigate('/network?tab=following')} className="flex flex-col items-center cursor-pointer hover:opacity-80 transition">
-                  <span className="text-white font-bold text-sm">{profile.followingCount}</span>
-                  <span className="text-blue-200 text-[10px] uppercase tracking-wider">Following</span>
+                  <span className="text-white font-bold text-xs sm:text-sm">{profile.followingCount}</span>
+                  <span className="text-blue-200 text-[9px] sm:text-[10px] uppercase tracking-wider">Following</span>
+                </div>
+                <div className="flex flex-col items-center">
+                  <span className="text-amber-300 font-bold text-xs sm:text-sm">{appliedJobs.length}</span>
+                  <span className="text-blue-200 text-[9px] sm:text-[10px] uppercase tracking-wider">Applied</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="bg-[#0A1C4F]/80 border border-[#FFD700]/50 rounded-2xl p-4 flex items-center justify-between shadow-[0_0_15px_rgba(255,215,0,0.1)] mt-6">
-            <div className="flex items-center gap-3">
-              <Crown size={28} className="text-[#FFD700] fill-[#FFD700]" />
-              <div>
-                <h3 className="text-[#FFD700] font-bold text-sm">Premium Member</h3>
-                <p className="text-blue-200 text-[10px] mt-0.5">Enjoy advanced features and more benefits!</p>
-              </div>
-            </div>
-            <button className="bg-transparent border border-white text-white text-[10px] font-bold px-3 py-1.5 rounded-full hover:bg-white hover:text-[#031A4A] transition">
-              Manage Plan
-            </button>
+          {/* Meta info */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] sm:text-xs text-blue-200 mb-4">
+            <span className="flex items-center gap-1"><MapPin size={11} /> {profile.address !== 'Not provided' ? profile.address : 'Nepal'}</span>
+            <span className="flex items-center gap-1 truncate max-w-[180px]">
+              <Mail size={11} className="shrink-0" /> <span className="truncate">{profile.email}</span>
+            </span>
+            {profile.mobile && (
+              <span className="flex items-center gap-1"><Calendar size={11} /> Joined {profile.joinedAt}</span>
+            )}
           </div>
+
+          {/* NAV BAR */}
+          <nav className="bg-white/10 backdrop-blur-sm border border-white/20 rounded-2xl p-1.5 sm:p-2 flex items-center gap-1 sm:gap-1.5">
+            {navItems.map(item => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`flex-1 min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-1 py-2 sm:px-4 sm:py-2.5 rounded-xl transition-all ${
+                    isActive
+                      ? 'bg-gradient-to-r from-[#0055FF] to-[#00A3FF] text-white shadow-lg shadow-blue-500/30'
+                      : 'text-blue-200 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <item.icon size={16} className="shrink-0 sm:w-[18px] sm:h-[18px]" />
+                  <span className={`text-[9px] sm:text-sm leading-tight text-center truncate w-full sm:w-auto ${isActive ? 'font-bold' : 'font-medium'}`}>
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
         </div>
       </div>
 
-      <motion.div initial="hidden" animate="visible" variants={staggerContainer} className="max-w-6xl mx-auto px-4 lg:px-8 mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="space-y-6 lg:col-span-2">
+      {/* ============ CONTENT ============ */}
+      <div className="max-w-6xl mx-auto px-4 lg:px-8 mt-6">
+        <AnimatePresence mode="wait">
+          <motion.div key={activeTab} initial="hidden" animate="visible" variants={staggerContainer}>
 
-          {/* Personal Info */}
-          <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Personal Information</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div><label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Full Name</label><p className="text-sm font-medium text-gray-800 mt-1">{profile.name}</p></div>
-              <div><label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Email Address</label><p className="text-sm font-medium text-gray-800 mt-1 flex items-center gap-1.5">{profile.email} <ShieldCheck size={14} className="text-green-500" /></p></div>
-              <div><label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Mobile Number</label><p className="text-sm font-medium text-gray-800 mt-1">{profile.mobile || 'Not provided'}</p></div>
-              <div><label className="text-xs text-gray-400 font-bold uppercase tracking-wider">Date of Birth</label><p className="text-sm font-medium text-gray-800 mt-1 flex items-center gap-1.5"><Calendar size={14} className="text-gray-400" /> {profile.dob}</p></div>
-            </div>
-          </motion.div>
-
-          {/* Professional Details */}
-          <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Professional Details</h2>
-            <div className="space-y-4">
-              <div className="flex items-start gap-4">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0"><GraduationCap size={20} className="text-blue-600" /></div>
-                <div><h4 className="text-sm font-bold text-gray-900">{profile.education}</h4><p className="text-xs text-gray-500">Highest Education</p></div>
-              </div>
-              {profile.company && (
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center shrink-0"><Building2 size={20} className="text-purple-600" /></div>
-                  <div><h4 className="text-sm font-bold text-gray-900">{profile.company}</h4><p className="text-xs text-gray-500">Company / Organization</p></div>
-                </div>
-              )}
-              {profile.bio && (
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center shrink-0"><Briefcase size={20} className="text-amber-600" /></div>
-                  <div><h4 className="text-sm font-bold text-gray-900">{profile.bio}</h4><p className="text-xs text-gray-500">Experience</p></div>
-                </div>
-              )}
-              {profile.website && (
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center shrink-0"><Globe size={20} className="text-green-600" /></div>
-                  <div><a href={profile.website} target="_blank" rel="noreferrer" className="text-sm font-bold text-[#00A3FF] hover:underline">{profile.website}</a><p className="text-xs text-gray-500">Website</p></div>
-                </div>
-              )}
-              {profile.linkedinUrl && (
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0"><LinkIcon size={20} className="text-[#0A66C2]" /></div>
-                  <div><a href={profile.linkedinUrl} target="_blank" rel="noreferrer" className="text-sm font-bold text-[#00A3FF] hover:underline">LinkedIn Profile</a><p className="text-xs text-gray-500">Professional Network</p></div>
-                </div>
-              )}
-              {profile.githubUrl && (
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center shrink-0"><Code2 size={20} className="text-gray-800" /></div>
-                  <div><a href={profile.githubUrl} target="_blank" rel="noreferrer" className="text-sm font-bold text-[#00A3FF] hover:underline">GitHub Profile</a><p className="text-xs text-gray-500">Code Repository</p></div>
-                </div>
-              )}
-            </div>
-          </motion.div>
-
-          {/* Skills */}
-          {profile.skills.length > 0 && (
-            <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-              <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Skills</h2>
-              <div className="flex flex-wrap gap-2">
-                {profile.skills.map((skill, index) => (
-                  <span key={index} className="bg-[#E6F0FF] text-[#0055FF] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
-                    <Code2 size={12} /> {skill}
-                  </span>
-                ))}
-              </div>
-            </motion.div>
-          )}
-
-          {/* MY POSTS */}
-          <motion.div variants={fadeInUp} className="space-y-4">
-            <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> My Posts</h2>
-            {loadingPosts ? (
-              <div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>
-            ) : posts.length === 0 ? (
-              <div className="text-center py-6 bg-white rounded-2xl text-gray-400 text-sm">You haven't posted anything yet.</div>
-            ) : (
-              posts.map(post => {
-                const isLiked = post.likes?.includes(user.id);
-                const isSaved = post.saves?.includes(user.id);
-                const vMeta = visibilityMeta[post.visibility || 'public'];
-                const VIcon = vMeta.icon;
-
-                return (
-                  <div key={post._id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                    {/* Post Header */}
-                    <div className="p-4 flex items-center justify-between">
-                      <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(`/profile`)}>
-                        <img src={profile.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.name}&backgroundColor=003B99`} alt="User" className="w-10 h-10 rounded-full border border-gray-200" />
-                        <div>
-                          <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1">
-                            {profile.name} <ShieldCheck size={14} className="text-[#00A3FF] fill-[#00A3FF]/20" />
-                          </h3>
-                          <p className="text-[10px] text-gray-500 flex items-center gap-1 mt-0.5">
-                            {new Date(post.createdAt).toLocaleDateString()} •{' '}
-                            <VIcon size={10} className={vMeta.color} />
-                            <span className={vMeta.color}>{vMeta.label}</span>
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* ✅ Visibility dropdown + More menu */}
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={post.visibility || 'public'}
-                          onChange={(e) => handleVisibilityChange(post._id, e.target.value)}
-                          className="text-[10px] font-bold bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 outline-none focus:ring-2 focus:ring-[#00A3FF]"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <option value="public">🌍 Public</option>
-                          <option value="companions">👥 Companions</option>
-                          <option value="private">🔒 Private</option>
-                        </select>
-                        <button className="text-gray-400"><MoreHorizontal size={20} /></button>
-                      </div>
-                    </div>
-
-                    {/* Post Content — 25-word truncation */}
-                    <div className="px-4 pb-3">{renderPostContent(post)}</div>
-
-                    {/* Post Media */}
-                    {post.mediaUrl && post.mediaType === 'image' && (
-                      <div className="w-full max-h-96 overflow-hidden bg-gray-100">
-                        <img src={post.mediaUrl} alt="Post Media" className="w-full h-full max-h-96 object-cover" />
-                      </div>
-                    )}
-                    {post.mediaUrl && post.mediaType === 'video' && (
-                      <div className="w-full max-h-96 overflow-hidden bg-black">
-                        <video src={post.mediaUrl} controls className="w-full h-full max-h-96" />
-                      </div>
-                    )}
-
-                    {/* Post Stats */}
-                    <div className="px-4 py-2 flex items-center justify-between text-[10px] text-gray-500 border-b border-gray-100">
-                      <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-1">
-                          <span className="bg-[#00A3FF] text-white rounded-full w-4 h-4 flex items-center justify-center text-[8px]"><Heart size={10} className="fill-white" /></span>
-                          <span className="ml-0.5 font-medium">{post.likes?.length || 0}</span>
-                        </div>
-                      </div>
-                      <div className="flex gap-2 font-medium">
-                        <span>{post.comments?.length || 0} comments</span> • <span>{post.shares || 0} shares</span>
-                      </div>
-                    </div>
-
-                    {/* Post Actions */}
-                    <div className="px-2 py-1 flex items-center justify-between">
-                      <button className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition ${isLiked ? 'text-[#00A3FF] bg-blue-50' : 'text-gray-600 hover:bg-gray-50'}`}>
-                        {isLiked ? <Heart size={16} className="fill-[#00A3FF]" /> : <Heart size={16} />} Like
-                      </button>
-                      <button className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><MessageCircle size={16} /> Comment</button>
-                      <button className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><Share size={16} /> Share</button>
-                      <button className={`px-3 py-2 transition ${isSaved ? 'text-[#00A3FF]' : 'text-gray-400 hover:text-gray-600'}`}><Bookmark size={16} className={isSaved ? 'fill-[#00A3FF]' : ''} /></button>
+            {/* ================= ABOUT ================= */}
+            {activeTab === 'About' && (
+              <motion.div variants={fadeInUp} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="space-y-6 lg:col-span-2">
+                  {/* Personal Info */}
+                  <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-gray-100">
+                    <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+                      <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Personal Information
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                      <div><label className="text-[10px] sm:text-xs text-gray-400 font-bold uppercase tracking-wider">Full Name</label><p className="text-sm font-medium text-gray-800 mt-1">{profile.name}</p></div>
+                      <div><label className="text-[10px] sm:text-xs text-gray-400 font-bold uppercase tracking-wider">Email Address</label><p className="text-sm font-medium text-gray-800 mt-1 flex items-center gap-1.5 break-all">{profile.email} <ShieldCheck size={14} className="text-green-500 shrink-0" /></p></div>
+                      <div><label className="text-[10px] sm:text-xs text-gray-400 font-bold uppercase tracking-wider">Mobile Number</label><p className="text-sm font-medium text-gray-800 mt-1">{profile.mobile || 'Not provided'}</p></div>
+                      <div><label className="text-[10px] sm:text-xs text-gray-400 font-bold uppercase tracking-wider">Date of Birth</label><p className="text-sm font-medium text-gray-800 mt-1 flex items-center gap-1.5"><Calendar size={14} className="text-gray-400" /> {profile.dob}</p></div>
                     </div>
                   </div>
-                );
-              })
+
+                  {/* Professional Details */}
+                  <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-gray-100">
+                    <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+                      <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Professional Details
+                    </h2>
+                    <div className="space-y-4">
+                      <div className="flex items-start gap-4">
+                        <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0"><GraduationCap size={20} className="text-blue-600" /></div>
+                        <div className="min-w-0"><h4 className="text-sm font-bold text-gray-900 break-words">{profile.education}</h4><p className="text-xs text-gray-500">Highest Education</p></div>
+                      </div>
+                      {profile.company && (
+                        <div className="flex items-start gap-4">
+                          <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center shrink-0"><Building2 size={20} className="text-purple-600" /></div>
+                          <div className="min-w-0"><h4 className="text-sm font-bold text-gray-900 break-words">{profile.company}</h4><p className="text-xs text-gray-500">Company / Organization</p></div>
+                        </div>
+                      )}
+                      {profile.bio && (
+                        <div className="flex items-start gap-4">
+                          <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center shrink-0"><Briefcase size={20} className="text-amber-600" /></div>
+                          <div className="min-w-0"><h4 className="text-sm font-bold text-gray-900 break-words">{profile.bio}</h4><p className="text-xs text-gray-500">Experience</p></div>
+                        </div>
+                      )}
+                      {profile.website && (
+                        <div className="flex items-start gap-4">
+                          <div className="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center shrink-0"><Globe size={20} className="text-green-600" /></div>
+                          <div className="min-w-0"><a href={profile.website} target="_blank" rel="noreferrer" className="text-sm font-bold text-[#00A3FF] hover:underline break-all">{profile.website}</a><p className="text-xs text-gray-500">Website</p></div>
+                        </div>
+                      )}
+                      {profile.linkedinUrl && (
+                        <div className="flex items-start gap-4">
+                          <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0"><LinkIcon size={20} className="text-[#0A66C2]" /></div>
+                          <div className="min-w-0"><a href={profile.linkedinUrl} target="_blank" rel="noreferrer" className="text-sm font-bold text-[#00A3FF] hover:underline">LinkedIn Profile</a><p className="text-xs text-gray-500">Professional Network</p></div>
+                        </div>
+                      )}
+                      {profile.githubUrl && (
+                        <div className="flex items-start gap-4">
+                          <div className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center shrink-0"><Code2 size={20} className="text-gray-800" /></div>
+                          <div className="min-w-0"><a href={profile.githubUrl} target="_blank" rel="noreferrer" className="text-sm font-bold text-[#00A3FF] hover:underline">GitHub Profile</a><p className="text-xs text-gray-500">Code Repository</p></div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Skills */}
+                  {profile.skills.length > 0 && (
+                    <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-gray-100">
+                      <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+                        <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Skills
+                      </h2>
+                      <div className="flex flex-wrap gap-2">
+                        {profile.skills.map((skill, index) => (
+                          <span key={index} className="bg-[#E6F0FF] text-[#0055FF] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
+                            <Code2 size={12} /> {skill}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-6">
+                  {/* Location card */}
+                  <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+                    <h2 className="text-base font-bold text-gray-900 mb-3 flex items-center gap-2">
+                      <MapPin size={18} className="text-[#00A3FF]" /> Location
+                    </h2>
+                    <p className="text-sm leading-relaxed text-gray-600">{profile.address}</p>
+                  </motion.div>
+
+                  {/* Premium card */}
+                  <motion.div variants={fadeInUp} className="bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-5 shadow-lg text-white relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl -mr-10 -mt-10" />
+                    <h3 className="font-bold text-base mb-1 relative z-10 flex items-center gap-2">
+                      <Crown size={18} className="text-[#FFD700] fill-[#FFD700]" /> Premium Member
+                    </h3>
+                    <p className="text-blue-200 text-xs mb-4 relative z-10">Enjoy advanced features and more benefits!</p>
+                    <button className="w-full bg-white/10 border border-white/20 text-white text-xs font-bold py-2.5 rounded-xl hover:bg-white/20 transition relative z-10">
+                      Manage Plan
+                    </button>
+                  </motion.div>
+
+                  {/* Referral card */}
+                  <motion.div variants={fadeInUp} className="bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-5 shadow-lg text-white relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl -mr-10 -mt-10" />
+                    <h3 className="font-bold text-base mb-1 relative z-10">Invite Friends</h3>
+                    <p className="text-blue-200 text-xs mb-4 relative z-10">Share your code and earn 5 coins per friend.</p>
+                    <div className="bg-white/10 border border-white/20 rounded-xl p-3 flex items-center justify-between relative z-10">
+                      <span className="font-mono text-xs sm:text-sm tracking-widest font-bold uppercase truncate">{profile.referralCode}</span>
+                      <button onClick={() => { navigator.clipboard.writeText(profile.referralCode); alert('Code copied!'); }} className="bg-white text-[#031A4A] text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-gray-100 transition shrink-0 ml-2">Copy</button>
+                    </div>
+                  </motion.div>
+
+                  <motion.div variants={fadeInUp} className="text-center">
+                    <p className="text-xs text-gray-400 font-medium">Member since {profile.joinedAt}</p>
+                  </motion.div>
+                </div>
+              </motion.div>
             )}
-          </motion.div>
-        </div>
 
-        <div className="space-y-6">
-          <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><MapPin size={18} className="text-[#00A3FF]" /> Location</h2>
-            <p className="text-sm leading-relaxed text-gray-600">{profile.address}</p>
-          </motion.div>
-          <motion.div variants={fadeInUp} className="bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-6 shadow-lg text-white relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl -mr-10 -mt-10" />
-            <h3 className="font-bold text-lg mb-1 relative z-10">Invite Friends</h3>
-            <p className="text-blue-200 text-xs mb-4 relative z-10">Share your code and earn 5 coins per friend.</p>
-            <div className="bg-white/10 border border-white/20 rounded-xl p-3 flex items-center justify-between relative z-10">
-              <span className="font-mono text-sm tracking-widest font-bold uppercase">{profile.referralCode}</span>
-              <button onClick={() => { navigator.clipboard.writeText(profile.referralCode); alert('Code copied!'); }} className="bg-white text-[#031A4A] text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-gray-100 transition">Copy</button>
-            </div>
-          </motion.div>
-          <motion.div variants={fadeInUp} className="text-center"><p className="text-xs text-gray-400 font-medium">Member since {profile.joinedAt}</p></motion.div>
-        </div>
-      </motion.div>
+            {/* ================= POSTS ================= */}
+            {activeTab === 'Posts' && (
+              <motion.div variants={fadeInUp} className="max-w-3xl mx-auto space-y-4">
+                <h2 className="text-base sm:text-lg font-bold text-gray-900 flex items-center gap-2">
+                  <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> My Posts
+                </h2>
+                {loadingPosts ? (
+                  <div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>
+                ) : posts.length === 0 ? (
+                  <div className="text-center py-10 bg-white rounded-2xl border border-gray-100">
+                    <p className="text-gray-500 text-sm">You haven't posted anything yet.</p>
+                  </div>
+                ) : (
+                  posts.map(post => renderPostCard(post, true))
+                )}
+              </motion.div>
+            )}
 
-      {/* EDIT PROFILE MODAL */}
+            {/* ================= SAVED POSTS ================= */}
+            {activeTab === 'Saved' && (
+              <motion.div variants={fadeInUp} className="max-w-3xl mx-auto space-y-4">
+                <h2 className="text-base sm:text-lg font-bold text-gray-900 flex items-center gap-2">
+                  <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Saved Posts
+                </h2>
+                {loadingSaved ? (
+                  <div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>
+                ) : savedPosts.length === 0 ? (
+                  <div className="text-center py-10 bg-white rounded-2xl border border-gray-100">
+                    <BookmarkCheck size={32} className="text-gray-300 mx-auto mb-2" />
+                    <p className="text-gray-500 text-sm">No saved posts yet.</p>
+                    <p className="text-gray-400 text-xs mt-1">Posts you save will appear here.</p>
+                  </div>
+                ) : (
+                  savedPosts.map(post => renderPostCard(post, false))
+                )}
+              </motion.div>
+            )}
+
+            {/* ================= APPLIED JOBS ================= */}
+            {activeTab === 'Applied' && (
+              <motion.div variants={fadeInUp} className="max-w-3xl mx-auto space-y-3">
+                <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-2 flex items-center gap-2">
+                  <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Applied Jobs & Internships
+                </h2>
+                {loadingApplied ? (
+                  <div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>
+                ) : appliedJobs.length === 0 ? (
+                  <div className="text-center py-10 bg-white rounded-2xl border border-gray-100">
+                    <BriefcaseBusiness size={32} className="text-gray-300 mx-auto mb-2" />
+                    <p className="text-gray-500 text-sm">You haven't applied to any jobs yet.</p>
+                    <button onClick={() => navigate('/jobs')} className="mt-3 bg-[#00A3FF] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-blue-600 transition">
+                      Browse Jobs
+                    </button>
+                  </div>
+                ) : (
+                  appliedJobs.map(app => {
+                    const job = app.job || app;
+                    const business = job.business || app.business;
+                    const statusColor =
+                      app.status === 'Accepted' ? 'bg-green-50 text-green-600' :
+                      app.status === 'Rejected' ? 'bg-red-50 text-red-600' :
+                      'bg-amber-50 text-amber-600';
+                    const StatusIcon =
+                      app.status === 'Accepted' ? CheckCircle :
+                      app.status === 'Rejected' ? XCircle : Clock;
+
+                    return (
+                      <div key={app._id} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+                        <div className="flex items-start gap-3">
+                          <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-blue-50 flex items-center justify-center shrink-0 overflow-hidden">
+                            {business?.logoUrl ? (
+                              <img src={business.logoUrl} alt="Logo" className="w-full h-full object-cover" />
+                            ) : (
+                              <Building2 size={22} className="text-blue-600" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h3 className="font-bold text-gray-900 text-sm sm:text-base truncate">{job.title}</h3>
+                            <p className="text-[11px] sm:text-sm text-gray-500 truncate">{business?.brandName || business?.legalName || 'Company'}</p>
+                            <p className="text-[10px] sm:text-xs text-gray-400 flex items-center gap-2 mt-1 flex-wrap">
+                              <span className="flex items-center gap-0.5"><MapPin size={10} /> {job.location || '—'}</span>
+                              <span>•</span>
+                              <span>{job.type || 'Job'}</span>
+                              {job.workType && <><span>•</span><span>{job.workType}</span></>}
+                            </p>
+                          </div>
+                          <span className={`px-2 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wide shrink-0 flex items-center gap-1 ${statusColor}`}>
+                            <StatusIcon size={10} /> {app.status || 'Pending'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-50">
+                          <p className="text-[10px] text-gray-400">
+                            Applied {new Date(app.createdAt).toLocaleDateString()}
+                          </p>
+                          <button onClick={() => navigate(`/jobs/${job._id}`)} className="text-[11px] font-bold text-[#00A3FF] hover:underline flex items-center gap-1">
+                            View Job <Eye size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </motion.div>
+            )}
+
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {/* EDIT PROFILE MODAL — unchanged */}
       <AnimatePresence>
         {isEditModalOpen && (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
@@ -543,7 +734,7 @@ export default function Profile() {
         )}
       </AnimatePresence>
 
-      {/* IMAGE CROPPER MODAL */}
+      {/* IMAGE CROPPER MODAL — unchanged */}
       {showCropper && imageToCrop && (
         <div className="fixed inset-0 bg-black/80 z-[200] flex flex-col items-center justify-center p-4">
           <div className="w-full max-w-lg bg-white rounded-2xl overflow-hidden shadow-2xl flex flex-col">
