@@ -15,11 +15,14 @@ import {
   Eye,
   EyeOff,
   MapPin,
+  User,
+  CalendarDays,
 } from 'lucide-react';
 
 import TermsAndConditions from '../components/TermsAndConditions';
 
-// --- Animations ---
+// ================= ANIMATIONS =================
+
 const fadeInUp = {
   hidden: { opacity: 0, y: 20 },
   visible: {
@@ -44,15 +47,8 @@ const slideVariants = {
   }),
 };
 
-const staggerContainer = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 },
-  },
-};
+// ================= ANIMATED LOGO =================
 
-// --- Animated Logo ---
 function AnimatedLogo({ size = 'md' }) {
   const dims =
     size === 'md'
@@ -99,12 +95,14 @@ function AnimatedLogo({ size = 'md' }) {
   );
 }
 
-// --- Main Signup Component ---
+// ================= MAIN SIGNUP =================
+
 export default function Signup() {
   const { signup } = useAuth();
   const navigate = useNavigate();
 
-  // --- State ---
+  // ================= STATES =================
+
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState(1);
 
@@ -118,7 +116,8 @@ export default function Signup() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
 
-  // --- Form Data ---
+  // ================= FORM DATA =================
+
   const [formData, setFormData] = useState({
     // Basic Information
     name: '',
@@ -143,14 +142,15 @@ export default function Signup() {
     company: '',
     website: '',
 
-    // Verification
+    // Email Verification
     otp: '',
 
     // Referral
     referralCode: '',
   });
 
-  // --- Handle Input Changes ---
+  // ================= HANDLE CHANGE =================
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -160,7 +160,8 @@ export default function Signup() {
     }));
   };
 
-  // --- Navigation ---
+  // ================= NAVIGATION =================
+
   const nextStep = () => {
     setError('');
     setSuccessMsg('');
@@ -175,7 +176,8 @@ export default function Signup() {
     setStep((s) => Math.max(s - 1, 1));
   };
 
-  // --- Step 1 Validation ---
+  // ================= STEP 1 VALIDATION =================
+
   const validateStep1 = () => {
     if (
       !formData.name.trim() ||
@@ -201,9 +203,30 @@ export default function Signup() {
     return true;
   };
 
-  // --- Step 2 Address Validation ---
+  // ================= STEP 2 VALIDATION =================
+
   const validateStep2 = () => {
-    const requiredAddressFields = [
+    if (!formData.gender) {
+      setError('Please select your gender.');
+      return false;
+    }
+
+    if (!formData.dob) {
+      setError('Please select your date of birth.');
+      return false;
+    }
+
+    const selectedDate = new Date(`${formData.dob}T00:00:00`);
+
+    if (
+      Number.isNaN(selectedDate.getTime()) ||
+      selectedDate >= new Date(new Date().toDateString())
+    ) {
+      setError('Please select a valid date of birth.');
+      return false;
+    }
+
+    const addressFields = [
       { value: formData.country, label: 'Country' },
       { value: formData.province, label: 'Province / State' },
       { value: formData.district, label: 'District' },
@@ -214,7 +237,7 @@ export default function Signup() {
       { value: formData.tole, label: 'Tole / Street' },
     ];
 
-    for (const field of requiredAddressFields) {
+    for (const field of addressFields) {
       if (!field.value.trim()) {
         setError(`Please enter your ${field.label}.`);
         return false;
@@ -224,7 +247,8 @@ export default function Signup() {
     return true;
   };
 
-  // --- Handle Next Button ---
+  // ================= NEXT BUTTON =================
+
   const handleNextClick = () => {
     if (step === 1 && !validateStep1()) return;
 
@@ -238,7 +262,8 @@ export default function Signup() {
     nextStep();
   };
 
-  // --- Step 4: Send OTP ---
+  // ================= SEND OTP =================
+
   const handleSendOtp = async () => {
     if (!formData.email.trim()) {
       setError('Email is missing. Go back to step 1.');
@@ -262,7 +287,8 @@ export default function Signup() {
     }
   };
 
-  // --- Build Complete Address ---
+  // ================= COMPLETE ADDRESS =================
+
   const getCompleteAddress = () => {
     return [
       formData.tole,
@@ -276,7 +302,8 @@ export default function Signup() {
       .join(', ');
   };
 
-  // --- Step 5: Final Submit ---
+  // ================= FINAL SUBMIT =================
+
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setError('');
@@ -287,19 +314,23 @@ export default function Signup() {
         email: formData.email.trim(),
         password: formData.password,
 
-        gender: formData.gender || undefined,
-        dob: formData.dob || undefined,
+        // Personal Information
+        gender: formData.gender,
+        dob: formData.dob,
 
-        // All five address fields are stored in one address string.
+        // Complete address saved as one string
         address: getCompleteAddress(),
 
+        // Professional Information
         education: formData.education || undefined,
         occupation: formData.occupation || undefined,
         company: formData.company || undefined,
         website: formData.website || undefined,
 
+        // Referral
         referralCode: formData.referralCode || undefined,
 
+        // Skills Array
         skills: formData.skills
           ? formData.skills
               .split(',')
@@ -311,27 +342,39 @@ export default function Signup() {
       await signup(formattedData);
 
       navigate('/home', { replace: true });
+
     } catch (err) {
       console.error('Signup Error Details:', err);
+
       setError(
         err.message || 'Signup failed. Please check the fields.'
       );
+
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  // ================= REUSABLE INPUT CLASS =================
+
+  const inputClass =
+    'w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-gray-500 outline-none focus:border-[#00A3FF] transition';
+
+  // ================= UI =================
+
   return (
     <div className="min-h-[100dvh] bg-[#020B2D] text-white relative overflow-hidden flex items-center justify-center px-4 py-8 md:py-12">
 
       {/* Background FX */}
+
       <div className="absolute top-0 left-0 w-full h-[55vh] bg-gradient-to-b from-[#061B50] to-transparent pointer-events-none z-0" />
 
       <div className="absolute top-[10%] -left-20 w-[400px] h-[400px] bg-[#003B99]/30 rounded-full blur-[120px] pointer-events-none z-0" />
 
       <div className="absolute bottom-[10%] -right-20 w-[350px] h-[350px] bg-[#00A3FF]/10 rounded-full blur-[120px] pointer-events-none z-0" />
 
-      {/* Main Split Card */}
+      {/* Main Card */}
+
       <motion.div
         initial="hidden"
         animate="visible"
@@ -339,10 +382,11 @@ export default function Signup() {
         className="relative z-10 w-full max-w-5xl bg-[#061B50]/70 backdrop-blur-2xl border border-[#00A3FF]/20 rounded-3xl shadow-[0_20px_80px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col md:flex-row"
       >
 
-        {/* LEFT PANEL - Desktop Branding */}
+        {/* LEFT BRANDING PANEL */}
+
         <div className="hidden md:flex w-[40%] bg-[#031A4A] p-10 flex-col justify-center relative overflow-hidden border-r border-[#00A3FF]/20">
 
-          <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-[#0A1C4F]/50 to-transparent pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0A1C4F]/50 to-transparent pointer-events-none" />
 
           <div className="relative z-10 text-center space-y-6">
 
@@ -355,7 +399,6 @@ export default function Signup() {
               </h2>
 
               <div className="flex items-center justify-center gap-3">
-
                 <div className="h-[1px] w-8 bg-gradient-to-r from-transparent to-[#00A3FF]/60" />
 
                 <span className="text-[#00A3FF] text-[10px] tracking-[0.3em] font-semibold uppercase">
@@ -363,7 +406,6 @@ export default function Signup() {
                 </span>
 
                 <div className="h-[1px] w-8 bg-gradient-to-l from-transparent to-[#00A3FF]/60" />
-
               </div>
 
             </div>
@@ -375,12 +417,13 @@ export default function Signup() {
           </div>
         </div>
 
-        {/* RIGHT PANEL - Form */}
+        {/* RIGHT FORM PANEL */}
+
         <div className="w-full md:w-[60%] flex flex-col relative">
 
           {/* Progress Bar */}
-          <div className="w-full h-1.5 bg-[#0A1C4F] flex">
 
+          <div className="w-full h-1.5 bg-[#0A1C4F] flex">
             {[1, 2, 3, 4, 5].map((s) => (
               <div
                 key={s}
@@ -391,19 +434,19 @@ export default function Signup() {
                 }`}
               />
             ))}
-
           </div>
 
-          <div className="p-8 md:p-10 flex-1 flex flex-col justify-between">
+          <div className="p-6 sm:p-8 md:p-10 flex-1 flex flex-col justify-between">
 
             {/* Mobile Logo */}
+
             <div className="md:hidden mb-6">
               <AnimatedLogo size="md" />
             </div>
 
             {/* Heading */}
-            <div className="mb-6">
 
+            <div className="mb-6">
               <h1 className="text-2xl md:text-3xl font-bold">
                 Create Account
               </h1>
@@ -411,17 +454,21 @@ export default function Signup() {
               <p className="text-gray-400 text-sm mt-1">
                 Step {step} of 5
               </p>
-
             </div>
 
             {/* Error Message */}
+
             {error && (
-              <div className="mb-4 text-xs bg-red-500/10 border border-red-500/40 text-red-300 rounded-lg px-3 py-2 text-center">
+              <div
+                role="alert"
+                className="mb-4 text-xs bg-red-500/10 border border-red-500/40 text-red-300 rounded-lg px-3 py-2 text-center"
+              >
                 {error}
               </div>
             )}
 
             {/* Success Message */}
+
             {successMsg && (
               <div className="mb-4 text-xs bg-green-500/10 border border-green-500/40 text-green-300 rounded-lg px-3 py-2 text-center flex items-center justify-center gap-2">
                 <CheckCircle2 size={14} />
@@ -429,13 +476,11 @@ export default function Signup() {
               </div>
             )}
 
-            {/* Form Steps Container */}
+            {/* STEP CONTAINER */}
+
             <div className="relative min-h-[280px]">
 
-              <AnimatePresence
-                custom={direction}
-                mode="wait"
-              >
+              <AnimatePresence custom={direction} mode="wait">
 
                 <motion.div
                   key={step}
@@ -452,6 +497,7 @@ export default function Signup() {
                 >
 
                   {/* ================= STEP 1 ================= */}
+
                   {step === 1 && (
                     <>
 
@@ -461,7 +507,7 @@ export default function Signup() {
                         value={formData.name}
                         onChange={handleChange}
                         autoComplete="name"
-                        className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-[#00A3FF] transition"
+                        className={inputClass}
                       />
 
                       <input
@@ -471,10 +517,11 @@ export default function Signup() {
                         value={formData.email}
                         onChange={handleChange}
                         autoComplete="email"
-                        className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-[#00A3FF] transition"
+                        className={inputClass}
                       />
 
                       {/* Password */}
+
                       <div className="relative">
 
                         <input
@@ -484,7 +531,7 @@ export default function Signup() {
                           value={formData.password}
                           onChange={handleChange}
                           autoComplete="new-password"
-                          className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 pr-12 outline-none focus:border-[#00A3FF] transition"
+                          className={`${inputClass} pr-12`}
                         />
 
                         <button
@@ -497,8 +544,7 @@ export default function Signup() {
                               ? 'Hide password'
                               : 'Show password'
                           }
-                          aria-pressed={showPassword}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#00A3FF] transition-colors focus:outline-none"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#00A3FF]"
                         >
                           {showPassword ? (
                             <EyeOff size={18} />
@@ -509,7 +555,8 @@ export default function Signup() {
 
                       </div>
 
-                      {/* Terms & Conditions */}
+                      {/* Terms */}
+
                       <label className="flex items-start gap-3 text-xs text-gray-300 cursor-pointer select-none mt-1">
 
                         <input
@@ -543,11 +590,88 @@ export default function Signup() {
                   )}
 
                   {/* ================= STEP 2 ================= */}
+
                   {step === 2 && (
                     <div className="space-y-4">
 
-                      {/* Heading */}
-                      <div className="flex items-center gap-2 mb-2">
+                      {/* Personal Information Heading */}
+
+                      <div className="flex items-center gap-2">
+                        <User
+                          size={18}
+                          className="text-[#00A3FF]"
+                        />
+
+                        <h3 className="text-sm font-semibold">
+                          Personal Information
+                        </h3>
+                      </div>
+
+                      {/* Gender */}
+
+                      <div className="space-y-1.5">
+
+                        <label className="text-xs font-medium text-gray-300">
+                          Gender
+                          <span className="text-red-400 ml-1">*</span>
+                        </label>
+
+                        <select
+                          name="gender"
+                          value={formData.gender}
+                          onChange={handleChange}
+                          className={`${inputClass} appearance-none`}
+                        >
+                          <option value="" className="bg-[#0A1C4F]">
+                            Select Gender
+                          </option>
+
+                          <option value="Male" className="bg-[#0A1C4F]">
+                            Male
+                          </option>
+
+                          <option value="Female" className="bg-[#0A1C4F]">
+                            Female
+                          </option>
+
+                          <option value="Other" className="bg-[#0A1C4F]">
+                            Other
+                          </option>
+
+                          <option value="Prefer not to say" className="bg-[#0A1C4F]">
+                            Prefer not to say
+                          </option>
+                        </select>
+
+                      </div>
+
+                      {/* Date of Birth */}
+
+                      <div className="space-y-1.5">
+
+                        <label className="flex items-center gap-2 text-xs font-medium text-gray-300">
+                          <CalendarDays
+                            size={14}
+                            className="text-[#00A3FF]"
+                          />
+                          Date of Birth
+                          <span className="text-red-400">*</span>
+                        </label>
+
+                        <input
+                          type="date"
+                          name="dob"
+                          value={formData.dob}
+                          onChange={handleChange}
+                          max={new Date().toISOString().split('T')[0]}
+                          className={`${inputClass} [color-scheme:dark]`}
+                        />
+
+                      </div>
+
+                      {/* Address Heading */}
+
+                      <div className="flex items-center gap-2 pt-3 border-t border-white/10">
 
                         <MapPin
                           size={18}
@@ -566,78 +690,102 @@ export default function Signup() {
 
                       </div>
 
-                      {/* Address Inputs */}
-                      {[
-                        {
-                          name: 'country',
-                          label: 'Country',
-                          placeholder: 'e.g. Nepal',
-                        },
-                        {
-                          name: 'province',
-                          label: 'Province / State',
-                          placeholder: 'e.g. Madhesh Province',
-                        },
-                        {
-                          name: 'district',
-                          label: 'District',
-                          placeholder: 'e.g. Saptari',
-                        },
-                        {
-                          name: 'municipality',
-                          label: 'Municipality / Rural Municipality',
-                          placeholder:
-                            'e.g. Tilathi-Koiladi Rural Municipality',
-                        },
-                        {
-                          name: 'tole',
-                          label: 'Tole / Street / Local Area',
-                          placeholder: 'e.g. Launiya',
-                        },
-                      ].map((field) => (
-                        <div
-                          key={field.name}
-                          className="space-y-1.5"
-                        >
+                      {/* Country */}
 
-                          <label
-                            htmlFor={field.name}
-                            className="block text-xs font-medium text-gray-300"
-                          >
-                            {field.label}
-                            <span className="text-red-400 ml-1">
-                              *
-                            </span>
-                          </label>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-gray-300">
+                          Country <span className="text-red-400">*</span>
+                        </label>
 
-                          <input
-                            id={field.name}
-                            name={field.name}
-                            type="text"
-                            placeholder={field.placeholder}
-                            value={formData[field.name]}
-                            onChange={handleChange}
-                            required
-                            className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-gray-500 outline-none focus:border-[#00A3FF] transition"
-                          />
+                        <input
+                          name="country"
+                          placeholder="e.g. Nepal"
+                          value={formData.country}
+                          onChange={handleChange}
+                          className={inputClass}
+                        />
+                      </div>
 
-                        </div>
-                      ))}
+                      {/* Province */}
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-gray-300">
+                          Province / State <span className="text-red-400">*</span>
+                        </label>
+
+                        <input
+                          name="province"
+                          placeholder="e.g. Madhesh Province"
+                          value={formData.province}
+                          onChange={handleChange}
+                          className={inputClass}
+                        />
+                      </div>
+
+                      {/* District */}
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-gray-300">
+                          District <span className="text-red-400">*</span>
+                        </label>
+
+                        <input
+                          name="district"
+                          placeholder="e.g. Saptari"
+                          value={formData.district}
+                          onChange={handleChange}
+                          className={inputClass}
+                        />
+                      </div>
+
+                      {/* Municipality */}
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-gray-300">
+                          Municipality / Rural Municipality
+                          <span className="text-red-400 ml-1">*</span>
+                        </label>
+
+                        <input
+                          name="municipality"
+                          placeholder="e.g. Tilathi-Koiladi Rural Municipality"
+                          value={formData.municipality}
+                          onChange={handleChange}
+                          className={inputClass}
+                        />
+                      </div>
+
+                      {/* Tole */}
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-gray-300">
+                          Tole / Street / Local Area
+                          <span className="text-red-400 ml-1">*</span>
+                        </label>
+
+                        <input
+                          name="tole"
+                          placeholder="e.g. Launiya"
+                          value={formData.tole}
+                          onChange={handleChange}
+                          className={inputClass}
+                        />
+                      </div>
 
                       <p className="text-[10px] text-gray-500 leading-relaxed">
-                        All address fields are required. Make sure
-                        your information is accurate.
+                        All personal and address fields are required.
+                        Please provide accurate information.
                       </p>
 
                     </div>
                   )}
 
                   {/* ================= STEP 3 ================= */}
+
                   {step === 3 && (
                     <>
 
                       <div className="flex items-center gap-2 mb-2">
-
                         <Sparkles
                           size={16}
                           className="text-[#00A3FF]"
@@ -646,7 +794,6 @@ export default function Signup() {
                         <p className="text-xs text-[#00A3FF] font-semibold uppercase tracking-wider">
                           All fields are optional
                         </p>
-
                       </div>
 
                       <input
@@ -654,7 +801,7 @@ export default function Signup() {
                         placeholder="Education (e.g., B.Tech)"
                         value={formData.education}
                         onChange={handleChange}
-                        className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-[#00A3FF] transition"
+                        className={inputClass}
                       />
 
                       <input
@@ -662,7 +809,7 @@ export default function Signup() {
                         placeholder="Occupation"
                         value={formData.occupation}
                         onChange={handleChange}
-                        className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-[#00A3FF] transition"
+                        className={inputClass}
                       />
 
                       <input
@@ -670,7 +817,7 @@ export default function Signup() {
                         placeholder="Skills (comma separated)"
                         value={formData.skills}
                         onChange={handleChange}
-                        className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-[#00A3FF] transition"
+                        className={inputClass}
                       />
 
                       <input
@@ -678,7 +825,7 @@ export default function Signup() {
                         placeholder="Company Name"
                         value={formData.company}
                         onChange={handleChange}
-                        className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-[#00A3FF] transition"
+                        className={inputClass}
                       />
 
                       <input
@@ -686,23 +833,22 @@ export default function Signup() {
                         placeholder="Portfolio / Website"
                         value={formData.website}
                         onChange={handleChange}
-                        className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-[#00A3FF] transition"
+                        className={inputClass}
                       />
 
                     </>
                   )}
 
                   {/* ================= STEP 4 ================= */}
+
                   {step === 4 && (
                     <div className="flex flex-col items-center text-center space-y-4">
 
                       <div className="w-16 h-16 bg-[#00A3FF]/10 rounded-full flex items-center justify-center mb-2 shadow-[0_0_20px_rgba(0,163,255,0.2)]">
-
                         <Mail
                           size={32}
                           className="text-[#00A3FF]"
                         />
-
                       </div>
 
                       <h3 className="font-semibold text-lg">
@@ -734,7 +880,7 @@ export default function Signup() {
                         type="text"
                         inputMode="numeric"
                         autoComplete="one-time-code"
-                        maxLength="6"
+                        maxLength={6}
                         placeholder="Enter 6-digit OTP"
                         value={formData.otp}
                         onChange={(e) => {
@@ -747,13 +893,14 @@ export default function Signup() {
                             otp: value,
                           }));
                         }}
-                        className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 text-center tracking-[0.5em] font-bold text-lg outline-none focus:border-[#00A3FF] mt-2"
+                        className={`${inputClass} text-center tracking-[0.5em] font-bold text-lg`}
                       />
 
                     </div>
                   )}
 
                   {/* ================= STEP 5 ================= */}
+
                   {step === 5 && (
                     <div className="flex flex-col items-center text-center space-y-4 pt-6">
 
@@ -766,7 +913,7 @@ export default function Signup() {
                         Almost there!
                       </h3>
 
-                      <p className="text-xs text-gray-400 mb-4">
+                      <p className="text-xs text-gray-400">
                         Do you have a referral code?
                       </p>
 
@@ -775,15 +922,23 @@ export default function Signup() {
                         placeholder="Referral Code (Optional)"
                         value={formData.referralCode}
                         onChange={handleChange}
-                        className="w-full bg-[#0A1C4F] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-[#00A3FF] text-center uppercase tracking-wider"
+                        className={`${inputClass} text-center uppercase tracking-wider`}
                       />
 
                       {/* Address Preview */}
+
                       <div className="w-full bg-[#0A1C4F]/70 border border-white/10 rounded-xl p-4 text-left">
 
-                        <p className="text-[10px] text-[#00A3FF] uppercase tracking-wider font-semibold mb-2">
-                          Your Address
-                        </p>
+                        <div className="flex items-center gap-2 mb-2">
+                          <MapPin
+                            size={15}
+                            className="text-[#00A3FF]"
+                          />
+
+                          <p className="text-[10px] text-[#00A3FF] uppercase tracking-wider font-semibold">
+                            Your Address
+                          </p>
+                        </div>
 
                         <p className="text-xs text-gray-300 leading-relaxed">
                           {getCompleteAddress()}
@@ -800,7 +955,8 @@ export default function Signup() {
 
             </div>
 
-            {/* Navigation Buttons */}
+            {/* ================= NAVIGATION BUTTONS ================= */}
+
             <div className="flex gap-4 mt-8 pt-4 border-t border-white/10">
 
               {step > 1 && (
@@ -815,6 +971,7 @@ export default function Signup() {
               )}
 
               {step < 5 ? (
+
                 <button
                   type="button"
                   onClick={handleNextClick}
@@ -823,7 +980,9 @@ export default function Signup() {
                   Next Step
                   <ArrowRight size={16} />
                 </button>
+
               ) : (
+
                 <button
                   type="button"
                   onClick={handleSubmit}
@@ -836,13 +995,14 @@ export default function Signup() {
 
                   <CheckCircle2 size={16} />
                 </button>
+
               )}
 
             </div>
 
-            {/* Login Link */}
-            <div className="text-center mt-6">
+            {/* LOGIN LINK */}
 
+            <div className="text-center mt-6">
               <p className="text-xs text-gray-400">
 
                 Already have an account?{' '}
@@ -855,7 +1015,6 @@ export default function Signup() {
                 </Link>
 
               </p>
-
             </div>
 
           </div>
@@ -863,7 +1022,8 @@ export default function Signup() {
 
       </motion.div>
 
-      {/* Terms & Conditions Modal */}
+      {/* TERMS AND CONDITIONS MODAL */}
+
       <TermsAndConditions
         isOpen={showTerms}
         onClose={() => setShowTerms(false)}
