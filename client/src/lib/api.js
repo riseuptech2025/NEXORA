@@ -89,5 +89,13 @@ export const api = {
     return res.json();
   },
 
+  // Add these to your existing api object
+// ✅ AFTER — add /social
+updatePostVisibility: (postId, visibility, token) =>
+  request(`/api/social/posts/${postId}/visibility`, {
+    method: 'PATCH',
+    body: { visibility },
+    token,
+  }),
   updateProfile: (data, token) => request('/api/auth/update-profile', { method: 'PUT', body: data, token }),
 };

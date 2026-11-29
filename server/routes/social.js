@@ -7,10 +7,10 @@ const {
   toggleFollow, getUserProfile, getSuggestions, 
   createPost, getPosts, getUserPosts,
   getNotifications, markNotificationsRead, updateSettings,
-  incrementView, toggleLike, addComment, sharePost, toggleSave,  getAllJobs
+  incrementView, toggleLike, addComment, sharePost, toggleSave,  getAllJobs, updatePostVisibility
 } = require('../controllers/socialController');
 const { requireAuth } = require('../middleware/auth');
-
+const socialController = require('../controllers/socialController');
 const upload = multer({ storage: multer.memoryStorage() });
 
 router.post('/follow/:id', requireAuth, toggleFollow);
@@ -55,7 +55,8 @@ router.put('/jobs/:id/save', requireAuth, toggleJobSave);
 router.post('/jobs/:id/comment', requireAuth, addJobComment);
 router.put('/jobs/:id/share', requireAuth, shareJob);
 router.get('/stories', requireAuth, getStories);
-
+// router.patch('/posts/:id/visibility', requireAuth, updatePostVisibility);
+router.patch('/posts/:id/visibility', requireAuth, socialController.updatePostVisibility);
 router.get('/network', requireAuth, getNetwork);
 
 module.exports = router;

@@ -6,8 +6,16 @@ const postSchema = new mongoose.Schema(
     content: { type: String, required: true },
     mediaUrl: { type: String },
     mediaType: { type: String, enum: ['image', 'video', 'pdf', 'none'], default: 'none' },
+
+    // ✅ NEW FIELD
+    visibility: {
+      type: String,
+      enum: ['public', 'private', 'companions'],
+      default: 'public',
+    },
+
     likes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
-    saves: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], // <-- ADDED: For bookmarks
+    saves: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     comments: [{
       user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       text: { type: String, required: true },

@@ -5,7 +5,7 @@ import {
   Bell, MessageSquare, Plus, Image as ImageIcon, MoreHorizontal,
   Heart, Sparkles, MessageCircle, Share, Bookmark, Globe, CheckCircle2, Search, X,
   Home, Users, ChevronRight, UserPlus, Send, Flame, Eye, Camera, ChevronLeft, Minimize2,
-  Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Heading2, Quote
+  Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Heading2, Quote, Lock
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
@@ -13,6 +13,15 @@ import DOMPurify from 'dompurify';
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } };
+
+// 🛡️ LAYER 2: Never allow these on Discover
+const isVisibleInDiscover = (post) => {
+  if (!post) return false;
+  if (post.visibility === 'private') return false;
+  // Old posts without visibility field → treat as public
+  if (!post.visibility) return true;
+  return post.visibility === 'public';
+};
 
 export default function Discover() {
   const { user } = useAuth();
@@ -22,17 +31,17 @@ export default function Discover() {
   const editorRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState('For You');
-  
-  // Search State
+
+  // Search
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
 
-  // Feed State
+  // Feed
   const [posts, setPosts] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
   const [stories, setStories] = useState([]);
-  
+
   const [newPostContent, setNewPostContent] = useState('');
   const [file, setFile] = useState(null);
   const [mediaPreview, setMediaPreview] = useState(null);
@@ -40,21 +49,22 @@ export default function Discover() {
   const [isPosting, setIsPosting] = useState(false);
   const [isFetchingPosts, setIsFetchingPosts] = useState(false);
 
-  // Comment State
+  // Visibility for new post
+  const [postVisibility, setPostVisibility] = useState('public');
+
+  // Comments
   const [activeCommentPost, setActiveCommentPost] = useState(null);
   const [commentText, setCommentText] = useState('');
   const [expandedPosts, setExpandedPosts] = useState({});
 
-  // Story Modal State
+  // Story
   const [showStoryModal, setShowStoryModal] = useState(false);
   const [storyFile, setStoryFile] = useState(null);
   const [uploadingStory, setUploadingStory] = useState(false);
-
-  // Story Viewer State
   const [activeStoryGroup, setActiveStoryGroup] = useState(null);
   const [currentStoryIndex, setCurrentStoryIndex] = useState(0);
 
-  // Full Image Post Modal State
+  // Post modal
   const [selectedPost, setSelectedPost] = useState(null);
 
   const userName = user?.name || 'User';
@@ -67,15 +77,22 @@ export default function Discover() {
     }
   }, [token]);
 
+  // 🛡️ LAYER 2: Filter on fetch
   useEffect(() => {
     const fetchPosts = async () => {
       setIsFetchingPosts(true);
       try {
         const tabParam = activeTab === 'For You' ? 'foryou' : activeTab.toLowerCase();
         const fetchedPosts = await api.getPosts(token, tabParam);
-        setPosts(fetchedPosts);
+
+        // Filter out anything that isn't public — belt and suspenders
+        const safePosts = (Array.isArray(fetchedPosts) ? fetchedPosts : [])
+          .filter(isVisibleInDiscover);
+
+        setPosts(safePosts);
       } catch (err) {
-        console.error(err);
+        console.error('Failed to fetch posts:', err);
+        setPosts([]);
       } finally {
         setIsFetchingPosts(false);
       }
@@ -142,13 +159,23 @@ export default function Discover() {
     setIsPosting(true);
     const formData = new FormData();
     formData.append('content', editorHtml);
+    formData.append('visibility', postVisibility);
     if (file) formData.append('media', file);
 
     try {
       const createdPost = await api.createPost(formData, token);
-      setPosts(prevPosts => [createdPost, ...prevPosts]);
+
+      // 🛡️ Only add to feed if it's public (private/companions posts don't belong here)
+      if (isVisibleInDiscover(createdPost)) {
+        setPosts(prevPosts => [createdPost, ...prevPosts]);
+      } else {
+        // Optional: brief toast letting user know it's not shown here
+        console.log('Post created with visibility:', createdPost.visibility, '— not added to Discover feed');
+      }
+
       setNewPostContent('');
       setFile(null);
+      setPostVisibility('public');
       setShowPostEditor(false);
       if (editorRef.current) editorRef.current.innerHTML = '';
     } catch (err) {
@@ -196,7 +223,7 @@ export default function Discover() {
   const handleShare = async (postId, index, isModal = false) => {
     try {
       const res = await api.sharePost(postId, token);
-      if (isModal) { setSelectedPost(prev => ({ ...prev, shares: res.sharesCount })); } 
+      if (isModal) { setSelectedPost(prev => ({ ...prev, shares: res.sharesCount })); }
       else {
         const updatedPosts = [...posts];
         updatedPosts[index].shares = res.sharesCount;
@@ -224,7 +251,7 @@ export default function Discover() {
     if (!commentText.trim()) return;
     try {
       const res = await api.addComment(postId, commentText, token);
-      if (isModal) { setSelectedPost(prev => ({ ...prev, comments: [...prev.comments, res.comment] })); } 
+      if (isModal) { setSelectedPost(prev => ({ ...prev, comments: [...prev.comments, res.comment] })); }
       else {
         const updatedPosts = [...posts];
         updatedPosts[index].comments.push(res.comment);
@@ -240,16 +267,13 @@ export default function Discover() {
     if (focusComment) { setTimeout(() => { if (commentInputRef.current) commentInputRef.current.focus(); }, 300); }
   };
 
-  // --- RENDER CONTENT (25 WORDS LIMIT) ---
+  // 25-word truncation
   const renderContent = (post, isModal = false) => {
     const safeHtml = DOMPurify.sanitize(post?.content || '', { USE_PROFILES: { html: true }, ADD_ATTR: ['target', 'rel'] });
-    
-    // Strip HTML tags to count words safely
     const tempDiv = document.createElement("div");
     tempDiv.innerHTML = safeHtml;
     const plainText = tempDiv.innerText || tempDiv.textContent || "";
     const words = plainText.trim().split(/\s+/);
-    
     const isExpanded = expandedPosts[post._id];
 
     if (words.length <= 25 || isExpanded || isModal) {
@@ -257,8 +281,6 @@ export default function Discover() {
         <div className={`post-rich-content text-sm text-gray-800 leading-relaxed mb-2 break-words ${isModal ? 'text-base' : ''}`} dangerouslySetInnerHTML={{ __html: safeHtml }} />
       );
     }
-
-    // Truncate to 25 words
     const truncatedHtml = words.slice(0, 25).join(' ') + '... ';
     return (
       <div className="text-sm text-gray-800 leading-relaxed mb-2">
@@ -268,7 +290,7 @@ export default function Discover() {
     );
   };
 
-  // --- GROUP STORIES BY USER ---
+  // Stories grouping
   const groupedStories = stories.reduce((acc, story) => {
     const author = story?.author;
     if (!author?._id) return acc;
@@ -282,9 +304,16 @@ export default function Discover() {
   const nextStory = () => { if (currentStoryIndex < activeStoryGroup.stories.length - 1) setCurrentStoryIndex(currentStoryIndex + 1); else setActiveStoryGroup(null); };
   const prevStory = () => { if (currentStoryIndex > 0) setCurrentStoryIndex(currentStoryIndex - 1); };
 
+  // Visibility metadata
+  const visibilityMeta = {
+    public:     { icon: Globe, label: 'Public',     color: 'text-green-600' },
+    companions: { icon: Users, label: 'Companions', color: 'text-blue-600' },
+    private:    { icon: Lock,  label: 'Private',    color: 'text-amber-600' },
+  };
+
   return (
     <div className="min-h-screen bg-[#F4F7FE] pb-24 font-sans">
-      
+
       {/* HEADER */}
       <div className="bg-gradient-to-br from-[#031A4A] via-[#0A1C4F] to-[#0055FF] rounded-b-[40px] pt-12 pb-4 px-5 relative overflow-hidden shadow-lg">
         <div className="max-w-6xl mx-auto relative z-10 flex items-center justify-between">
@@ -308,8 +337,8 @@ export default function Discover() {
       </div>
 
       <div className="max-w-6xl mx-auto px-4 lg:px-8 -mt-4 relative z-20">
-        
-        {/* SEARCH BAR */}
+
+        {/* SEARCH */}
         <div className="relative mb-4">
           <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
             <Search size={18} className="text-gray-400" />
@@ -343,7 +372,7 @@ export default function Discover() {
           ))}
         </div>
 
-        {/* GROUPED STORIES */}
+        {/* STORIES */}
         <motion.div initial="hidden" animate="visible" variants={staggerContainer} className="flex gap-3 overflow-x-auto hide-scrollbar mb-6 pb-2">
           <motion.div variants={fadeInUp} onClick={() => setShowStoryModal(true)} className="flex flex-col items-center min-w-[80px] cursor-pointer">
             <div className="relative w-20 h-24 rounded-2xl overflow-hidden border-2 border-white bg-[#031A4A] shadow-sm flex items-center justify-center">
@@ -352,7 +381,7 @@ export default function Discover() {
             </div>
             <span className="text-[10px] font-bold text-gray-700 mt-1.5">Create Story</span>
           </motion.div>
-          
+
           {storyGroups.map((group) => (
             <motion.div variants={fadeInUp} key={group.author._id} onClick={() => { setActiveStoryGroup(group); setCurrentStoryIndex(0); }} className="flex flex-col items-center min-w-[80px] cursor-pointer">
               <div className="relative w-20 h-24 rounded-2xl overflow-hidden border-2 border-[#00A3FF] bg-gray-200 shadow-sm">
@@ -366,7 +395,7 @@ export default function Discover() {
           ))}
         </motion.div>
 
-        {/* CREATE POST */}
+        {/* CREATE POST PROMPT */}
         <motion.div variants={fadeInUp} initial="hidden" animate="visible" className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-6">
           <div className="flex gap-3 items-start">
             <img src={userAvatar} alt="User" className="w-10 h-10 rounded-full border border-gray-200 bg-blue-50" />
@@ -378,7 +407,7 @@ export default function Discover() {
           </div>
         </motion.div>
 
-        {/* RICH TEXT POST EDITOR */}
+        {/* POST EDITOR MODAL */}
         <AnimatePresence>
           {showPostEditor && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !isPosting) setShowPostEditor(false); }}>
@@ -413,6 +442,20 @@ export default function Discover() {
                     <span className="text-sm font-bold text-gray-700">Add to your post</span>
                     <label className="cursor-pointer flex items-center gap-2 text-blue-500 hover:bg-blue-50 px-3 py-2 rounded-lg transition"><ImageIcon size={20} /><span className="text-xs font-bold">Photo</span><input type="file" className="hidden" accept="image/*" onChange={handlePostImageChange} /></label>
                   </div>
+
+                  <div className="flex items-center justify-between border border-gray-200 rounded-xl p-3 mt-3">
+                    <span className="text-sm font-bold text-gray-700">Who can see this?</span>
+                    <select
+                      value={postVisibility}
+                      onChange={(e) => setPostVisibility(e.target.value)}
+                      className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-[#00A3FF]"
+                    >
+                      <option value="public">🌍 Public — Everyone</option>
+                      <option value="companions">👥 Companions — Mutual followers</option>
+                      <option value="private">🔒 Private — Only you</option>
+                    </select>
+                  </div>
+
                   <button type="button" onClick={handleCreatePost} disabled={isPosting || (!(editorRef.current?.innerText || '').trim() && !file)} className="w-full mt-4 bg-[#00A3FF] hover:bg-blue-600 disabled:opacity-50 text-white py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition">{isPosting ? 'Publishing...' : <><Send size={17} /> Publish Post</>}</button>
                 </div>
               </motion.div>
@@ -424,12 +467,22 @@ export default function Discover() {
         {isFetchingPosts ? (
           <div className="flex justify-center py-10"><div className="w-8 h-8 border-4 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>
         ) : posts.length === 0 ? (
-          <div className="text-center py-10 bg-white rounded-2xl border border-gray-100 text-gray-500 font-medium text-sm">No posts to show in {activeTab}.</div>
+          <div className="text-center py-10 bg-white rounded-2xl border border-gray-100 text-gray-500 font-medium text-sm">
+            {activeTab === 'Following'
+              ? 'No posts from your companions yet. Start following people to see their posts here.'
+              : 'No public posts to show in this tab yet.'}
+          </div>
         ) : (
           <div className="space-y-4">
             {posts.map((post, index) => {
+              // 🛡️ LAYER 3: Render guard — never render private posts even if they somehow got into state
+              if (!isVisibleInDiscover(post)) return null;
+
               const isLiked = post.likes?.includes(user?.id);
               const isSaved = post.saves?.includes(user?.id);
+              const vMeta = visibilityMeta[post.visibility || 'public'];
+              const VIcon = vMeta.icon;
+
               return (
                 <div key={post._id}>
                   <motion.div variants={fadeInUp} initial="hidden" animate="visible" className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden relative isolate">
@@ -438,7 +491,11 @@ export default function Discover() {
                         <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${post.author.name}&backgroundColor=003B99`} alt="User" className="w-10 h-10 rounded-full border border-gray-200" />
                         <div>
                           <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1 hover:underline">{post.author.name} <CheckCircle2 size={14} className="text-[#00A3FF] fill-[#00A3FF]/20" /></h3>
-                          <p className="text-[10px] text-gray-500 flex items-center gap-1 mt-0.5">{new Date(post.createdAt).toLocaleDateString()} • <Globe size={10} /> Public</p>
+                          <p className="text-[10px] text-gray-500 flex items-center gap-1 mt-0.5">
+                            {new Date(post.createdAt).toLocaleDateString()} •{' '}
+                            <VIcon size={10} className={vMeta.color} />
+                            <span className={vMeta.color}>{vMeta.label}</span>
+                          </p>
                         </div>
                       </div>
                       <button className="text-gray-400"><MoreHorizontal size={20} /></button>
@@ -471,7 +528,7 @@ export default function Discover() {
                     </div>
                   </motion.div>
 
-                  {/* Companion Suggestions (Following Tab) */}
+                  {/* Companion suggestions inline (Following tab) */}
                   {activeTab === 'Following' && (index + 1) % 10 === 0 && suggestions.length > 0 && (
                     <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 my-6">
                       <h3 className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2"><UserPlus size={16} className="text-[#00A3FF]" /> Companion Suggestions</h3>
@@ -493,7 +550,7 @@ export default function Discover() {
         )}
       </div>
 
-      {/* ==================== STORY VIEWER MODAL ==================== */}
+      {/* STORY VIEWER */}
       <AnimatePresence>
         {activeStoryGroup && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black z-[100] flex flex-col">
@@ -516,7 +573,7 @@ export default function Discover() {
         )}
       </AnimatePresence>
 
-      {/* ==================== FULL-SCREEN POST IMAGE MODAL ==================== */}
+      {/* POST IMAGE MODAL */}
       <AnimatePresence>
         {selectedPost && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/95 z-[100] flex flex-col md:flex-row overflow-hidden backdrop-blur-sm">

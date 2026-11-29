@@ -119,14 +119,59 @@ exports.getSuggestions = async (req, res) => {
 };
 
 // --- 4. CREATE POST (With Cloudinary Upload) ---
+// exports.createPost = async (req, res) => {
+//   try {
+//     const { content } = req.body;
+//     let mediaUrl = '';
+//     let mediaType = 'none';
+
+//     if (req.file) {
+//       // Upload to Cloudinary using a Promise wrapper for memory storage
+//       const result = await new Promise((resolve, reject) => {
+//         const uploadStream = cloudinary.uploader.upload_stream(
+//           { resource_type: 'auto', folder: 'nexora_posts' },
+//           (error, result) => {
+//             if (error) reject(error);
+//             else resolve(result);
+//           }
+//         );
+//         uploadStream.end(req.file.buffer);
+//       });
+
+//       mediaUrl = result.secure_url;
+//       // Determine media type
+//       if (result.resource_type === 'image') mediaType = 'image';
+//       else if (result.resource_type === 'video') mediaType = 'video';
+//       else mediaType = 'pdf';
+//     }
+
+//     const post = await Post.create({
+//       author: req.userId,
+//       content,
+//       mediaUrl,
+//       mediaType
+//     });
+
+//     const populatedPost = await Post.findById(post._id).populate('author', 'name occupation');
+
+//     res.status(201).json(populatedPost);
+//   } catch (err) {
+//   console.error("CREATE POST ERROR:", err);
+//   res.status(500).json({ error: err.message });
+// }
+// };
+// --- 4. CREATE POST (With Cloudinary Upload) ---
 exports.createPost = async (req, res) => {
   try {
-    const { content } = req.body;
+    const { content, visibility } = req.body;
+
+    const allowedVisibility = ['public', 'private', 'companions'];
+    const finalVisibility = allowedVisibility.includes(visibility) ? visibility : 'public';
+
     let mediaUrl = '';
     let mediaType = 'none';
 
     if (req.file) {
-      // Upload to Cloudinary using a Promise wrapper for memory storage
       const result = await new Promise((resolve, reject) => {
         const uploadStream = cloudinary.uploader.upload_stream(
           { resource_type: 'auto', folder: 'nexora_posts' },
@@ -139,7 +184,6 @@ exports.createPost = async (req, res) => {
       });
 
       mediaUrl = result.secure_url;
-      // Determine media type
       if (result.resource_type === 'image') mediaType = 'image';
       else if (result.resource_type === 'video') mediaType = 'video';
       else mediaType = 'pdf';
@@ -149,46 +193,190 @@ exports.createPost = async (req, res) => {
       author: req.userId,
       content,
       mediaUrl,
-      mediaType
+      mediaType,
+      visibility: finalVisibility, // ✅ save it
     });
 
-    const populatedPost = await Post.findById(post._id).populate('author', 'name occupation');
+    const populatedPost = await Post.findById(post._id).populate('author', 'name occupation profileImageUrl');
 
     res.status(201).json(populatedPost);
   } catch (err) {
-  console.error("CREATE POST ERROR:", err);
-  res.status(500).json({ error: err.message });
-}
+    console.error("CREATE POST ERROR:", err);
+    res.status(500).json({ error: err.message });
+  }
 };
 
 // --- 5. GET ALL POSTS (Feed) ---
+// exports.getPosts = async (req, res) => {
+//   try {
+//     const posts = await Post.find()
+//       .populate('author', 'name occupation')
+//       .populate('comments.user', 'name')
+//       .sort({ createdAt: -1 });
+//     res.status(200).json(posts);
+//   } catch (err) {
+//     res.status(500).json({ error: err.message });
+//   }
+// };
+// --- GET POSTS (With Tabs Logic + Visibility) ---
 exports.getPosts = async (req, res) => {
   try {
-    const posts = await Post.find()
-      .populate('author', 'name occupation')
+    const { tab } = req.query;
+    const userId = req.userId;
+
+    // Following tab — public + companions only
+    if (tab === 'following') {
+      const currentUser = await User.findById(userId).select('following');
+      const posts = await Post.find({
+        author: { $in: currentUser.following },
+        visibility: { $in: ['public', 'companions'] },
+      })
+        .populate('author', 'name occupation profileImageUrl')
+        .populate('comments.user', 'name')
+        .sort({ createdAt: -1 })
+        .limit(50);
+      return res.status(200).json(posts);
+    }
+
+    // Trending — public only
+    if (tab === 'trending') {
+      const posts = await Post.aggregate([
+        { $match: { visibility: 'public' } },   // ✅ KEY FILTER
+        // ... rest
+      ]);
+      return res.status(200).json(posts);
+    }
+
+    // For You — public only
+    const posts = await Post.find({ visibility: 'public' })   // ✅ KEY FILTER
+      .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(50);
+
     res.status(200).json(posts);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 };
-
 
 // ... existing imports (User, Post, cloudinary)
 
 // --- GET POSTS BY USER ID ---
+// exports.getUserPosts = async (req, res) => {
+//   try {
+//     const posts = await Post.find({ author: req.params.id })
+//       .populate('author', 'name occupation')
+//       .populate('comments.user', 'name')
+//       .sort({ createdAt: -1 });
+//     res.status(200).json(posts);
+//   } catch (err) {
+//     res.status(500).json({ error: err.message });
+//   }
+// };
+// --- GET POSTS BY USER ID (Visibility-aware) ---
 exports.getUserPosts = async (req, res) => {
   try {
-    const posts = await Post.find({ author: req.params.id })
-      .populate('author', 'name occupation')
+    const targetUserId = req.params.id;
+    const viewerId = req.userId;
+    const isOwner = String(targetUserId) === String(viewerId);
+
+    const query = { author: targetUserId };
+
+    // Non-owners never see private posts
+    if (!isOwner) {
+      query.visibility = { $ne: 'private' };
+    }
+
+    const posts = await Post.find(query)
+      .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name')
       .sort({ createdAt: -1 });
-    res.status(200).json(posts);
+
+    // Companions check: is viewer a mutual follower of author?
+    if (!isOwner) {
+      const [viewer, author] = await Promise.all([
+        User.findById(viewerId).select('following'),
+        User.findById(targetUserId).select('followers'),
+      ]);
+
+      const viewerFollowing = (viewer?.following || []).map(String);
+      const authorFollowers = (author?.followers || []).map(String);
+
+      const filtered = posts.filter((p) => {
+        if (p.visibility === 'public') return true;
+        if (p.visibility === 'private') return false; // not owner
+        if (p.visibility === 'companions') {
+          // Mutual follow = companion
+          return viewerFollowing.includes(String(p.author._id))
+              && authorFollowers.includes(String(viewerId));
+        }
+        return true;
+      });
+
+      return res.status(200).json(filtered);
+    }
+
+    // Owner sees everything (including private)
+    return res.status(200).json(posts);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 };
+
+
+// --- UPDATE POST VISIBILITY (Owner only) ---
+// exports.updatePostVisibility = async (req, res) => {
+//   try {
+//     const { id } = req.params;
+//     const { visibility } = req.body;
+
+//     const allowed = ['public', 'private', 'companions'];
+//     if (!allowed.includes(visibility)) {
+//       return res.status(400).json({ error: 'Invalid visibility value' });
+//     }
+
+//     const post = await Post.findById(id);
+//     if (!post) return res.status(404).json({ error: 'Post not found' });
+
+//     if (String(post.author) !== String(req.userId)) {
+//       return res.status(403).json({ error: 'You can only change visibility of your own posts' });
+//     }
+
+//     post.visibility = visibility;
+//     await post.save();
+
+//     res.status(200).json({ success: true, visibility: post.visibility });
+//   } catch (err) {
+//     res.status(500).json({ error: err.message });
+//   }
+// };
+exports.updatePostVisibility = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { visibility } = req.body;
+
+    const allowed = ['public', 'private', 'companions'];
+    if (!allowed.includes(visibility)) {
+      return res.status(400).json({ error: 'Invalid visibility value' });
+    }
+
+    const post = await Post.findById(id);
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+
+    if (String(post.author) !== String(req.userId)) {
+      return res.status(403).json({ error: 'You can only change visibility of your own posts' });
+    }
+
+    post.visibility = visibility;
+    await post.save();
+
+    res.status(200).json({ success: true, visibility: post.visibility });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
 
 // --- GET MY NOTIFICATIONS ---
 exports.getNotifications = async (req, res) => {

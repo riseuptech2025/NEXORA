@@ -294,55 +294,102 @@ exports.searchUsers = async (req, res) => {
 // ==========================================
 // 6. GET USER PROFILE
 // ==========================================
+// exports.getUserProfile = async (req, res) => {
+//   try {
+//     const user = await User.findById(req.params.id);
+//     if (!user) return res.status(404).json({ error: 'User not found' });
+
+//     res.status(200).json({
+//       user: { 
+//         id: user._id, 
+//         name: user.name, 
+//         email: user.email,
+//         gender: user.gender,
+//         dob: user.dob,
+//         address: user.address,
+//         education: user.education,
+//         occupation: user.occupation,
+//         skills: user.skills,
+//         company: user.company,
+//         website: user.website,
+//         referralCode: user.referralCode,
+//         coins: user.coins, 
+//         createdAt: user.createdAt,
+//         followers: user.followers || [],
+//         following: user.following || [],
+//         settings: user.settings
+//       },
+//     });
+//   } catch (err) {
+//     res.status(500).json({ error: 'Server error' });
+//   }
+// };
+
+// exports.getUserProfile = async (req, res) => {
+//   try {
+//     const user = await User.findById(req.params.id).select('-password -notifications');
+//     if (!user) return res.status(404).json({ error: 'User not found' });
+
+//     // Fetch their posts
+//     const posts = await Post.find({ author: user._id })
+//       .populate('comments.user', 'name')
+//       .sort({ createdAt: -1 });
+
+//     res.status(200).json({
+//       user: { ...user._doc, id: user._id }, // Return all user fields
+//       posts, // Send posts to frontend
+//     });
+//   } catch (err) {
+//     res.status(500).json({ error: err.message });
+//   }
+// };
+// --- GET USER PROFILE (single source of truth) ---
 exports.getUserProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
+    const targetId = req.params.id;
+    const viewerId = req.userId;
+
+    const user = await User.findById(targetId).select('-password -notifications');
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    res.status(200).json({
-      user: { 
-        id: user._id, 
-        name: user.name, 
-        email: user.email,
-        gender: user.gender,
-        dob: user.dob,
-        address: user.address,
-        education: user.education,
-        occupation: user.occupation,
-        skills: user.skills,
-        company: user.company,
-        website: user.website,
-        referralCode: user.referralCode,
-        coins: user.coins, 
-        createdAt: user.createdAt,
-        followers: user.followers || [],
-        following: user.following || [],
-        settings: user.settings
-      },
-    });
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-};
+    // Visibility-aware posts
+    const isOwner = String(targetId) === String(viewerId);
+    const query = { author: targetId };
+    if (!isOwner) query.visibility = { $ne: 'private' };
 
-exports.getUserProfile = async (req, res) => {
-  try {
-    const user = await User.findById(req.params.id).select('-password -notifications');
-    if (!user) return res.status(404).json({ error: 'User not found' });
-
-    // Fetch their posts
-    const posts = await Post.find({ author: user._id })
+    let posts = await Post.find(query)
       .populate('comments.user', 'name')
       .sort({ createdAt: -1 });
 
+    if (!isOwner) {
+      const [viewer, author] = await Promise.all([
+        User.findById(viewerId).select('following'),
+        User.findById(targetId).select('followers'),
+      ]);
+      const viewerFollowing = (viewer?.following || []).map(String);
+      const authorFollowers = (author?.followers || []).map(String);
+
+      posts = posts.filter((p) => {
+        if (p.visibility === 'public') return true;
+        if (p.visibility === 'private') return false;
+        if (p.visibility === 'companions') {
+          return viewerFollowing.includes(String(p.author))
+              && authorFollowers.includes(String(viewerId));
+        }
+        return true;
+      });
+    }
+
     res.status(200).json({
-      user: { ...user._doc, id: user._id }, // Return all user fields
-      posts, // Send posts to frontend
+      user: { ...user._doc, id: user._id },
+      posts,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 };
+
+
 
 exports.updateProfile = async (req, res) => {
   try {

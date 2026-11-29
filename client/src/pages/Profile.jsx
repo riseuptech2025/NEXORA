@@ -6,7 +6,7 @@ import {
   Mail, MapPin, Calendar, GraduationCap, Globe, Building2, Camera,
   ShieldCheck, Settings, Crown, Code2, Heart, MessageCircle, FileText,
   Edit3, X, Loader2, Save, Briefcase, Link as LinkIcon, Share, Bookmark, MoreHorizontal,
-  ThumbsUp, Send, Eye
+  ThumbsUp, Send, Eye, Users, Lock
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
@@ -14,6 +14,13 @@ import DOMPurify from 'dompurify';
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4 } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.08 } } };
+
+// Visibility metadata
+const visibilityMeta = {
+  public:     { icon: Globe, label: 'Public',     color: 'text-green-600', bg: 'bg-green-50' },
+  companions: { icon: Users, label: 'Companions', color: 'text-blue-600',  bg: 'bg-blue-50' },
+  private:    { icon: Lock,  label: 'Private',    color: 'text-amber-600', bg: 'bg-amber-50' },
+};
 
 const createCroppedImage = async (imageSrc, pixelCrop) => {
   const image = new Image();
@@ -39,9 +46,12 @@ export default function Profile() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef(null);
 
-  // Local state to force UI updates
+  // Local state
   const [localUser, setLocalUser] = useState(user);
   const [formData, setFormData] = useState({});
+
+  // ✅ NEW: expanded posts state for truncation
+  const [expandedPosts, setExpandedPosts] = useState({});
 
   // Cropper State
   const [imageToCrop, setImageToCrop] = useState(null);
@@ -50,7 +60,7 @@ export default function Profile() {
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
   const [showCropper, setShowCropper] = useState(false);
 
-  // Sync local user state whenever Auth context user changes
+  // Sync local user
   useEffect(() => {
     if (user) {
       setLocalUser(user);
@@ -63,7 +73,7 @@ export default function Profile() {
     }
   }, [user]);
 
-  // Fetch posts based on the CURRENT localUser
+  // Fetch posts
   useEffect(() => {
     if (token && localUser?.id) {
       api.getUserPosts(localUser.id, token)
@@ -99,7 +109,7 @@ export default function Profile() {
       reader.onload = () => { setImageToCrop(reader.result); setShowCropper(true); };
       reader.readAsDataURL(file);
     }
-    e.target.value = null; 
+    e.target.value = null;
   };
 
   const onCropComplete = useCallback((croppedArea, croppedAreaPixels) => {
@@ -112,9 +122,7 @@ export default function Profile() {
     try {
       const croppedBlob = await createCroppedImage(imageToCrop, croppedAreaPixels);
       const file = new File([croppedBlob], `profile_${Date.now()}.jpg`, { type: "image/jpeg" });
-      
       const res = await api.uploadBusinessDoc(file, token);
-      
       setFormData(prev => ({ ...prev, profileImageUrl: res.url }));
       setShowCropper(false);
       setImageToCrop(null);
@@ -131,23 +139,15 @@ export default function Profile() {
     try {
       const payload = {
         ...formData,
-        skills: typeof formData.skills === 'string' 
-          ? formData.skills.split(',').map(s => s.trim()).filter(Boolean) 
+        skills: typeof formData.skills === 'string'
+          ? formData.skills.split(',').map(s => s.trim()).filter(Boolean)
           : formData.skills
       };
-
       const res = await api.updateProfile(payload, token);
-      
-      // Update local storage
       localStorage.setItem('nexora_user', JSON.stringify(res.user));
-      
-      // Update Context
       if (setUser) setUser(res.user);
-      
-      // Update local state immediately
       setLocalUser(res.user);
       setIsEditModalOpen(false);
-      
     } catch (err) {
       console.error('Profile Update Failed:', err);
       alert('Failed to update profile: ' + (err.message || 'Unknown error'));
@@ -156,15 +156,57 @@ export default function Profile() {
     }
   };
 
-  // Helper to render post content safely
-  const renderPostContent = (post) => {
-    const safeHtml = DOMPurify.sanitize(post?.content || '', { USE_PROFILES: { html: true } });
-    return <div className="post-rich-content text-sm text-gray-800 leading-relaxed mb-2 break-words" dangerouslySetInnerHTML={{ __html: safeHtml }} />;
+  // ✅ UPDATED: 25-word truncation with Read More
+  const renderPostContent = (post, isModal = false) => {
+    const safeHtml = DOMPurify.sanitize(post?.content || '', {
+      USE_PROFILES: { html: true },
+      ADD_ATTR: ['target', 'rel'],
+    });
+
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = safeHtml;
+    const plainText = tempDiv.innerText || tempDiv.textContent || '';
+    const words = plainText.trim().split(/\s+/).filter(Boolean);
+
+    const isExpanded = expandedPosts[post._id];
+
+    if (words.length <= 25 || isExpanded || isModal) {
+      return (
+        <div
+          className={`post-rich-content text-sm text-gray-800 leading-relaxed mb-2 break-words ${isModal ? 'text-base' : ''}`}
+          dangerouslySetInnerHTML={{ __html: safeHtml }}
+        />
+      );
+    }
+
+    const truncatedText = words.slice(0, 25).join(' ') + '... ';
+    return (
+      <div className="text-sm text-gray-800 leading-relaxed mb-2">
+        {truncatedText}
+        <button
+          onClick={() => setExpandedPosts({ ...expandedPosts, [post._id]: true })}
+          className="text-[#00A3FF] font-bold hover:underline"
+        >
+          Read More
+        </button>
+      </div>
+    );
+  };
+
+  // ✅ NEW: handle visibility change
+  const handleVisibilityChange = async (postId, newVisibility) => {
+    try {
+      const res = await api.updatePostVisibility(postId, newVisibility, token);
+      setPosts(prev => prev.map(p => p._id === postId ? { ...p, visibility: res.visibility } : p));
+    } catch (err) {
+      console.error('Failed to update visibility:', err);
+      alert('Failed to update post visibility');
+    }
   };
 
   return (
     <div className="min-h-screen bg-[#F4F7FE] pb-20 font-sans relative">
-      
+
       {/* TOP HERO SECTION */}
       <div className="bg-gradient-to-br from-[#031A4A] via-[#0A1C4F] to-[#003B99] rounded-b-[40px] pt-8 pb-8 px-4 relative overflow-hidden shadow-lg">
         <div className="absolute top-10 right-0 w-64 h-64 opacity-20 pointer-events-none">
@@ -207,7 +249,7 @@ export default function Profile() {
               <p className="text-[#00A3FF] text-xs font-semibold mt-0.5">
                 {profile.occupation} {profile.company ? `• ${profile.company}` : ''}
               </p>
-              
+
               <div className="flex items-center gap-5 mt-3">
                 <div className="flex flex-col items-center">
                   <span className="text-white font-bold text-sm">{posts.length}</span>
@@ -242,7 +284,7 @@ export default function Profile() {
 
       <motion.div initial="hidden" animate="visible" variants={staggerContainer} className="max-w-6xl mx-auto px-4 lg:px-8 mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="space-y-6 lg:col-span-2">
-          
+
           {/* Personal Info */}
           <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
             <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Personal Information</h2>
@@ -300,20 +342,29 @@ export default function Profile() {
             <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
               <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Skills</h2>
               <div className="flex flex-wrap gap-2">
-                {profile.skills.map((skill, index) => (<span key={index} className="bg-[#E6F0FF] text-[#0055FF] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5"><Code2 size={12} /> {skill}</span>))}
+                {profile.skills.map((skill, index) => (
+                  <span key={index} className="bg-[#E6F0FF] text-[#0055FF] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
+                    <Code2 size={12} /> {skill}
+                  </span>
+                ))}
               </div>
             </motion.div>
           )}
 
-          {/* MY POSTS (Beautiful Post Cards) */}
+          {/* MY POSTS */}
           <motion.div variants={fadeInUp} className="space-y-4">
             <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2"><span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> My Posts</h2>
-            {loadingPosts ? (<div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>) 
-            : posts.length === 0 ? (<div className="text-center py-6 bg-white rounded-2xl text-gray-400 text-sm">You haven't posted anything yet.</div>) 
-            : (
+            {loadingPosts ? (
+              <div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>
+            ) : posts.length === 0 ? (
+              <div className="text-center py-6 bg-white rounded-2xl text-gray-400 text-sm">You haven't posted anything yet.</div>
+            ) : (
               posts.map(post => {
                 const isLiked = post.likes?.includes(user.id);
                 const isSaved = post.saves?.includes(user.id);
+                const vMeta = visibilityMeta[post.visibility || 'public'];
+                const VIcon = vMeta.icon;
+
                 return (
                   <div key={post._id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                     {/* Post Header */}
@@ -325,14 +376,30 @@ export default function Profile() {
                             {profile.name} <ShieldCheck size={14} className="text-[#00A3FF] fill-[#00A3FF]/20" />
                           </h3>
                           <p className="text-[10px] text-gray-500 flex items-center gap-1 mt-0.5">
-                            {new Date(post.createdAt).toLocaleDateString()} • <Globe size={10} /> Public
+                            {new Date(post.createdAt).toLocaleDateString()} •{' '}
+                            <VIcon size={10} className={vMeta.color} />
+                            <span className={vMeta.color}>{vMeta.label}</span>
                           </p>
                         </div>
                       </div>
-                      <button className="text-gray-400"><MoreHorizontal size={20} /></button>
+
+                      {/* ✅ Visibility dropdown + More menu */}
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={post.visibility || 'public'}
+                          onChange={(e) => handleVisibilityChange(post._id, e.target.value)}
+                          className="text-[10px] font-bold bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 outline-none focus:ring-2 focus:ring-[#00A3FF]"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <option value="public">🌍 Public</option>
+                          <option value="companions">👥 Companions</option>
+                          <option value="private">🔒 Private</option>
+                        </select>
+                        <button className="text-gray-400"><MoreHorizontal size={20} /></button>
+                      </div>
                     </div>
 
-                    {/* Post Content */}
+                    {/* Post Content — 25-word truncation */}
                     <div className="px-4 pb-3">{renderPostContent(post)}</div>
 
                     {/* Post Media */}
@@ -399,15 +466,12 @@ export default function Profile() {
         {isEditModalOpen && (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
             <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl relative">
-              
               <div className="sticky top-0 bg-white px-6 py-4 border-b border-gray-100 flex items-center justify-between z-10">
                 <h2 className="text-xl font-bold text-gray-900">Edit Profile</h2>
                 <button onClick={() => setIsEditModalOpen(false)} className="p-2 bg-gray-50 rounded-full hover:bg-gray-100 transition"><X size={20} className="text-gray-500" /></button>
               </div>
 
               <div className="p-6 space-y-6">
-                
-                {/* Profile Image Upload */}
                 <div className="flex flex-col items-center gap-3">
                   <div className="relative">
                     <img src={formData.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${formData.name}`} className="w-24 h-24 rounded-full border-4 border-[#00A3FF] object-cover" />
@@ -454,7 +518,6 @@ export default function Profile() {
                   </div>
                 </div>
 
-                {/* Social Links */}
                 <div className="space-y-3 pt-4 border-t border-gray-100">
                   <h3 className="text-sm font-bold text-gray-900">Social Links</h3>
                   <div className="flex items-center gap-2">
