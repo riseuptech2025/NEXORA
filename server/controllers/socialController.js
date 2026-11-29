@@ -930,3 +930,46 @@ exports.getNetwork = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+
+
+
+// --- GET MY APPLICATIONS (jobs I applied to) ---
+exports.getMyApplications = async (req, res) => {
+  try {
+    const applications = await Application.find({ applicant: req.userId })
+      .populate({
+        path: 'job',
+        select: 'title type location workType salary stipend status createdAt business',
+        populate: {
+          path: 'business',
+          select: 'brandName legalName logoUrl district',
+        },
+      })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // Filter out applications whose job was deleted
+    const valid = applications.filter((a) => a.job);
+
+    res.status(200).json(valid);
+  } catch (err) {
+    console.error('getMyApplications error:', err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// --- GET MY SAVED POSTS (posts I bookmarked) ---
+exports.getMySavedPosts = async (req, res) => {
+  try {
+    const posts = await Post.find({ saves: req.userId })
+      .populate('author', 'name occupation profileImageUrl')
+      .populate('comments.user', 'name')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    res.status(200).json(posts);
+  } catch (err) {
+    console.error('getMySavedPosts error:', err);
+    res.status(500).json({ error: err.message });
+  }
+};

@@ -27,6 +27,11 @@ export const api = {
   getSuggestions: (token) => request('/api/social/suggestions', { token }),
   // getPosts: (token) => request('/api/social/posts', { token }),
   getAllJobs: (token) => request('/api/social/jobs', { token }),
+  getMyApplications: (token) =>
+  request('/api/social/applications/my', { token }),
+
+getMySavedPosts: (token) =>
+  request('/api/social/posts/saved/my', { token }),
   getPosts: (token, tab = 'foryou') => request(`/api/social/posts?tab=${tab}`, { token }),
   incrementView: (postId, token) => request(`/api/social/posts/${postId}/view`, { method: 'PUT', token }),
   getUserPosts: (id, token) => request(`/api/social/posts/user/${id}`, { token }),

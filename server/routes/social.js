@@ -1,7 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const { getMyBusiness, registerBusiness, uploadBusinessDoc, getJobDetails, toggleJobLike,submitApplication, toggleJobSave, addJobComment, shareJob, createStory, getStories, getNetwork  } = require('../controllers/socialController');
+const { getMyBusiness, registerBusiness, uploadBusinessDoc, getJobDetails,
+   toggleJobLike,submitApplication, toggleJobSave, addJobComment, shareJob, createStory, getStories, getNetwork ,getMyApplications,
+  getMySavedPosts, } = require('../controllers/socialController');
 const { getBusinessDashboard, createJob, deleteJob, updateApplicationStatus } = require('../controllers/businessController');
 const { 
   toggleFollow, getUserProfile, getSuggestions, 
@@ -58,5 +60,6 @@ router.get('/stories', requireAuth, getStories);
 // router.patch('/posts/:id/visibility', requireAuth, updatePostVisibility);
 router.patch('/posts/:id/visibility', requireAuth, socialController.updatePostVisibility);
 router.get('/network', requireAuth, getNetwork);
-
+router.get('/posts/saved/my', requireAuth, getMySavedPosts);   // MUST be before /posts/:id-style catch-alls
+router.get('/applications/my', requireAuth, getMyApplications);
 module.exports = router;

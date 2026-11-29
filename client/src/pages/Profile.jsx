@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Cropper from 'react-easy-crop';
 import {
   Mail, MapPin, Calendar, GraduationCap, Globe, Building2, Camera,
@@ -37,21 +37,32 @@ const createCroppedImage = async (imageSrc, pixelCrop) => {
 export default function Profile() {
   const { user, setUser } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const token = localStorage.getItem('nexora_token');
 
   const [posts, setPosts] = useState([]);
   const [savedPosts, setSavedPosts] = useState([]);
   const [appliedJobs, setAppliedJobs] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(true);
-  const [loadingSaved, setLoadingSaved] = useState(true);
-  const [loadingApplied, setLoadingApplied] = useState(true);
+  const [loadingSaved, setLoadingSaved] = useState(false);
+  const [loadingApplied, setLoadingApplied] = useState(false);
+  const [savedError, setSavedError] = useState('');
+  const [appliedError, setAppliedError] = useState('');
+  const [savedLoaded, setSavedLoaded] = useState(false);
+  const [appliedLoaded, setAppliedLoaded] = useState(false);
+  const [tabRetry, setTabRetry] = useState(0);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef(null);
 
-  // ✅ NEW: Active tab
-  const [activeTab, setActiveTab] = useState('About');
+  const [activeTab, setActiveTab] = useState(() => {
+    const requestedTab = searchParams.get('tab')?.toLowerCase();
+    if (requestedTab === 'saved') return 'Saved';
+    if (requestedTab === 'applied') return 'Applied';
+    if (requestedTab === 'posts') return 'Posts';
+    return 'About';
+  });
 
   const [localUser, setLocalUser] = useState(user);
   const [formData, setFormData] = useState({});
@@ -86,27 +97,73 @@ export default function Profile() {
     }
   }, [token, localUser]);
 
-  // ✅ NEW: Fetch saved posts
   useEffect(() => {
-    if (token) {
-      // Adjust to your actual API method name
-      api.getSavedPosts?.(token)
-        .then(setSavedPosts)
-        .catch((err) => console.error("Failed to load saved posts", err))
-        .finally(() => setLoadingSaved(false));
-    }
-  }, [token]);
+    const requestedTab = searchParams.get('tab')?.toLowerCase();
+    const nextTab = ['saved', 'applied', 'posts'].includes(requestedTab)
+      ? requestedTab[0].toUpperCase() + requestedTab.slice(1)
+      : 'About';
+    setActiveTab(nextTab);
+  }, [searchParams]);
 
-  // ✅ NEW: Fetch applied jobs
+  // Load saved posts only when their tab is opened.
   useEffect(() => {
-    if (token) {
-      // Adjust to your actual API method name
-      api.getMyApplications?.(token)
-        .then(setAppliedJobs)
-        .catch((err) => console.error("Failed to load applied jobs", err))
-        .finally(() => setLoadingApplied(false));
-    }
-  }, [token]);
+    if (activeTab !== 'Saved' || !token || savedLoaded) return undefined;
+    let cancelled = false;
+    setLoadingSaved(true);
+    setSavedError('');
+
+    api.getMySavedPosts(token)
+      .then((data) => {
+        if (!Array.isArray(data)) throw new Error('Unexpected saved posts response');
+        if (!cancelled) {
+          setSavedPosts(data);
+          setSavedLoaded(true);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setSavedError(err.message || 'Failed to load saved posts');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSaved(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [activeTab, token, savedLoaded, tabRetry]);
+
+  // Load applications only when their tab is opened.
+  useEffect(() => {
+    if (activeTab !== 'Applied' || !token || appliedLoaded) return undefined;
+    let cancelled = false;
+    setLoadingApplied(true);
+    setAppliedError('');
+
+    api.getMyApplications(token)
+      .then((data) => {
+        if (!Array.isArray(data)) throw new Error('Unexpected applications response');
+        if (!cancelled) {
+          setAppliedJobs(data);
+          setAppliedLoaded(true);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setAppliedError(err.message || 'Failed to load applications');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingApplied(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [activeTab, token, appliedLoaded, tabRetry]);
+
+  const handleTabChange = (tab) => {
+    setActiveTab(tab);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (tab === 'About') next.delete('tab');
+      else next.set('tab', tab.toLowerCase());
+      return next;
+    }, { replace: true });
+  };
 
   if (!localUser) return null;
 
@@ -403,7 +460,7 @@ export default function Profile() {
               return (
                 <button
                   key={item.id}
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => handleTabChange(item.id)}
                   className={`flex-1 min-w-0 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-1 py-2 sm:px-4 sm:py-2.5 rounded-xl transition-all ${
                     isActive
                       ? 'bg-gradient-to-r from-[#0055FF] to-[#00A3FF] text-white shadow-lg shadow-blue-500/30'
@@ -568,10 +625,17 @@ export default function Profile() {
                 </h2>
                 {loadingSaved ? (
                   <div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>
+                ) : savedError ? (
+                  <div className="text-center py-8 bg-white rounded-2xl border border-red-100">
+                    <p className="text-red-600 text-sm">{savedError}</p>
+                    <button onClick={() => setTabRetry((retry) => retry + 1)} className="mt-2 text-[#00A3FF] text-sm font-semibold hover:underline">
+                      Try again
+                    </button>
+                  </div>
                 ) : savedPosts.length === 0 ? (
                   <div className="text-center py-10 bg-white rounded-2xl border border-gray-100">
                     <BookmarkCheck size={32} className="text-gray-300 mx-auto mb-2" />
-                    <p className="text-gray-500 text-sm">No saved posts yet.</p>
+                    <p className="text-gray-500 text-sm">You haven't saved any posts yet.</p>
                     <p className="text-gray-400 text-xs mt-1">Posts you save will appear here.</p>
                   </div>
                 ) : (
@@ -588,11 +652,18 @@ export default function Profile() {
                 </h2>
                 {loadingApplied ? (
                   <div className="flex justify-center py-6"><div className="w-6 h-6 border-2 border-[#00A3FF] border-t-transparent rounded-full animate-spin"></div></div>
+                ) : appliedError ? (
+                  <div className="text-center py-8 bg-white rounded-2xl border border-red-100">
+                    <p className="text-red-600 text-sm">{appliedError}</p>
+                    <button onClick={() => setTabRetry((retry) => retry + 1)} className="mt-2 text-[#00A3FF] text-sm font-semibold hover:underline">
+                      Try again
+                    </button>
+                  </div>
                 ) : appliedJobs.length === 0 ? (
                   <div className="text-center py-10 bg-white rounded-2xl border border-gray-100">
                     <BriefcaseBusiness size={32} className="text-gray-300 mx-auto mb-2" />
                     <p className="text-gray-500 text-sm">You haven't applied to any jobs yet.</p>
-                    <button onClick={() => navigate('/jobs')} className="mt-3 bg-[#00A3FF] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-blue-600 transition">
+                    <button onClick={() => navigate('/work')} className="mt-3 bg-[#00A3FF] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-blue-600 transition">
                       Browse Jobs
                     </button>
                   </div>
@@ -637,7 +708,7 @@ export default function Profile() {
                           <p className="text-[10px] text-gray-400">
                             Applied {new Date(app.createdAt).toLocaleDateString()}
                           </p>
-                          <button onClick={() => navigate(`/jobs/${job._id}`)} className="text-[11px] font-bold text-[#00A3FF] hover:underline flex items-center gap-1">
+                          <button onClick={() => navigate(`/job/${job._id}`)} className="text-[11px] font-bold text-[#00A3FF] hover:underline flex items-center gap-1">
                             View Job <Eye size={12} />
                           </button>
                         </div>
