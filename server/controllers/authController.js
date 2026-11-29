@@ -60,14 +60,216 @@ exports.requestOTP = async (req, res) => {
       to: email,
       subject: 'Your Nexora Verification Code',
       html: `
-        <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; text-align: center; border: 1px solid #e0e0e0; border-radius: 10px;">
-          <h2 style="color: #00A3FF;">Welcome to Nexora!</h2>
-          <p style="color: #333; font-size: 16px;">Please use the following 6-digit code to verify your email address:</p>
-          <div style="background-color: #f4f7fe; padding: 15px; border-radius: 8px; margin: 20px 0;">
-            <h1 style="color: #031A4A; letter-spacing: 5px; margin: 0; font-size: 32px;">${otp}</h1>
-          </div>
-          <p style="color: #888; font-size: 12px;">This code will expire in 10 minutes.</p>
-        </div>
+        
+<div style="
+  font-family: Arial, Helvetica, sans-serif;
+  max-width: 500px;
+  margin: 0 auto;
+  background-color: #ffffff;
+  border: 1px solid #dce6f3;
+  border-radius: 18px;
+  overflow: hidden;
+  text-align: center;
+">
+
+  <!-- Header -->
+  <div style="
+    background-color: #061B50;
+    padding: 30px 20px;
+  ">
+
+    <img
+  src="${process.env.FRONTEND_URL?.replace(/\/$/, '')}/logo.png"
+  alt="Nexora Logo"
+  width="90"
+  height="90"
+  style="width:90px;height:90px;object-fit:contain;display:block;margin:0 auto 15px;"
+/>
+
+    <h1 style="
+      color: #ffffff;
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 5px;
+      margin: 0 0 6px;
+    ">
+      NEXORA
+    </h1>
+
+    <p style="
+      color: #00A3FF;
+      font-size: 11px;
+      font-weight: bold;
+      letter-spacing: 3px;
+      margin: 0;
+    ">
+      BY RISEUP-TECH
+    </p>
+
+  </div>
+
+  <!-- Main Content -->
+  <div style="padding: 35px 25px;">
+
+    <h2 style="
+      color: #061B50;
+      font-size: 24px;
+      margin: 0 0 15px;
+    ">
+      Welcome to Nexora!
+    </h2>
+
+    <p style="
+      color: #475569;
+      font-size: 14px;
+      line-height: 1.8;
+      margin: 0 0 22px;
+    ">
+      We're excited to have you with us. Please use the
+      verification code below to complete your registration
+      and activate your Nexora account.
+    </p>
+
+    <!-- OTP Box -->
+    <div style="
+      background-color: #F1F7FF;
+      border: 1px solid #D9EAFF;
+      border-radius: 14px;
+      padding: 25px 15px;
+      margin: 20px 0;
+    ">
+
+      <p style="
+        color: #64748B;
+        font-size: 11px;
+        font-weight: bold;
+        letter-spacing: 2px;
+        margin: 0 0 15px;
+      ">
+        YOUR VERIFICATION CODE
+      </p>
+
+      <h1 style="
+        color: #031A4A;
+        letter-spacing: 9px;
+        margin: 0;
+        font-size: 36px;
+        font-weight: 800;
+      ">
+        ${otp}
+      </h1>
+
+      <p style="
+        color: #64748B;
+        font-size: 11px;
+        margin: 15px 0 0;
+      ">
+        Enter this code on the Nexora signup page.
+      </p>
+
+    </div>
+
+    <!-- Expiration -->
+    <div style="
+      background-color: #FFF8E8;
+      border-left: 4px solid #F5A623;
+      border-radius: 6px;
+      padding: 13px 15px;
+      margin: 22px 0;
+      text-align: left;
+    ">
+
+      <p style="
+        color: #8A5A12;
+        font-size: 12px;
+        line-height: 1.7;
+        margin: 0;
+      ">
+        <strong>Important:</strong> This verification code
+        will expire in <strong>10 minutes.</strong>
+      </p>
+
+    </div>
+
+    <!-- Security Notice -->
+    <p style="
+      color: #64748B;
+      font-size: 12px;
+      line-height: 1.8;
+      margin: 20px 0 0;
+    ">
+      <strong style="color: #061B50;">Security Reminder</strong><br />
+      Never share your verification code with anyone.
+      Nexora will never ask you to disclose your OTP.
+    </p>
+
+    <p style="
+      color: #94A3B8;
+      font-size: 11px;
+      line-height: 1.7;
+      margin: 18px 0 0;
+    ">
+      Didn't request this code? You can safely ignore this email.
+    </p>
+
+  </div>
+
+  <!-- Footer -->
+  <div style="
+    background-color: #061B50;
+    padding: 23px 15px;
+  ">
+
+    <p style="
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      margin: 0 0 8px;
+    ">
+      NEXORA
+    </p>
+
+    <p style="
+      color: #00A3FF;
+      font-size: 11px;
+      letter-spacing: 1px;
+      margin: 0 0 15px;
+    ">
+      CONNECT. CREATE. GROW.
+    </p>
+
+    <p style="
+      color: #A7BAD6;
+      font-size: 11px;
+      line-height: 1.7;
+      margin: 0;
+    ">
+      Powered by <strong style="color: #ffffff;">
+        Riseup-Tech Software Company
+      </strong>
+    </p>
+
+    <p style="
+      color: #7087A8;
+      font-size: 10px;
+      margin: 10px 0 0;
+    ">
+      You Grow. We Manage.
+    </p>
+
+    <p style="
+      color: #526A8E;
+      font-size: 10px;
+      margin: 15px 0 0;
+    ">
+      © ${new Date().getFullYear()} Nexora. All rights reserved.
+    </p>
+
+  </div>
+
+</div>
+
       `,
     };
 
