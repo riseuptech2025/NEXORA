@@ -412,14 +412,74 @@ export default function Discover() {
           {showPostEditor && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !isPosting) setShowPostEditor(false); }}>
               <motion.div initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20 }} className="bg-white w-full sm:max-w-2xl h-full sm:h-auto sm:max-h-[92vh] rounded-none sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
-                <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-                  <div><h2 className="text-lg font-bold text-gray-900">Create a post</h2><p className="text-xs text-gray-500 mt-1">Share your ideas, knowledge and experiences.</p></div>
-                  <button type="button" disabled={isPosting} onClick={() => setShowPostEditor(false)} className="p-2 rounded-full bg-gray-100 hover:bg-red-50 hover:text-red-500 transition disabled:opacity-50"><X size={20} /></button>
-                </div>
-                <div className="p-4 flex items-center gap-3">
+                <div className="p-4 border-b border-gray-100 flex items-center justify-between gap-3">
+  
+  <div className="p-4 border-b border-gray-100">
+  <div className="flex items-center justify-between gap-3">
+    <div className="min-w-0">
+      <h2 className="text-lg font-bold text-gray-900">Create a post</h2>
+      <p className="text-xs text-gray-500 mt-1">Share your ideas, knowledge and experiences.</p>
+    </div>
+    <div className="flex items-center gap-2 shrink-0">
+      {/* <label className="cursor-pointer flex items-center gap-1.5 text-blue-500 hover:bg-blue-50 px-3 py-2 rounded-full text-xs font-bold transition">
+        <ImageIcon size={16} /> Photo
+        <input type="file" className="hidden" accept="image/*" onChange={handlePostImageChange} />
+      </label> */}
+      <button
+        type="button"
+        onClick={handleCreatePost}
+        disabled={isPosting || (!(editorRef.current?.innerText || '').trim() && !file)}
+        className="bg-[#00A3FF] hover:bg-blue-600 disabled:opacity-50 text-white px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition shadow-sm"
+      >
+        {isPosting ? 'Publishing...' : <><Send size={14} /> Post</>}
+      </button>
+      <button
+        type="button"
+        disabled={isPosting}
+        onClick={() => setShowPostEditor(false)}
+        className="p-2 rounded-full bg-gray-100 hover:bg-red-50 hover:text-red-500 transition disabled:opacity-50"
+      >
+        <X size={20} />
+      </button>
+    </div>
+  </div>
+</div>
+
+  {/* <div className="flex items-center gap-2 shrink-0">
+    <button
+      type="button"
+      onClick={handleCreatePost}
+      disabled={isPosting || (!(editorRef.current?.innerText || '').trim() && !file)}
+      className="bg-[#00A3FF] hover:bg-blue-600 disabled:opacity-50 text-white px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition shadow-sm"
+    >
+      {isPosting ? 'Publishing...' : <><Send size={14} /> Post</>}
+    </button>
+    <button type="button" disabled={isPosting} onClick={() => setShowPostEditor(false)} className="p-2 rounded-full bg-gray-100 hover:bg-red-50 hover:text-red-500 transition disabled:opacity-50"><X size={20} /></button>
+  </div> */}
+</div>
+                {/* <div className="p-4 flex items-center gap-3">
                   <img src={userAvatar} alt="User" className="w-11 h-11 rounded-full border" />
                   <div><h3 className="font-bold text-sm text-gray-900">{userName}</h3><span className="text-xs text-gray-500 flex items-center gap-1"><Globe size={12} /> Public</span></div>
-                </div>
+                </div> */}
+                <div className="p-4 flex items-center gap-3">
+  <img src={userAvatar} alt="User" className="w-11 h-11 rounded-full border" />
+  <div className="flex-1 min-w-0">
+    <h3 className="font-bold text-sm text-gray-900">{userName}</h3>
+    <select
+      value={postVisibility}
+      onChange={(e) => setPostVisibility(e.target.value)}
+      className="mt-1 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-[11px] font-semibold text-gray-700 outline-none focus:ring-2 focus:ring-[#00A3FF] cursor-pointer"
+    >
+      <option value="public">Public</option>
+      <option value="companions">Companions</option>
+      <option value="private">Private</option>
+    </select>
+  </div>
+  <label className="cursor-pointer flex items-center gap-1.5 text-blue-500 hover:bg-blue-50 px-3 py-2 rounded-full text-xs font-bold transition">
+        <ImageIcon size={16} /> Photo
+        <input type="file" className="hidden" accept="image/*" onChange={handlePostImageChange} />
+      </label>
+</div>
                 <div className="px-3 py-2 border-y border-gray-100 bg-gray-50 flex flex-wrap items-center gap-1">
                   {[{ icon: Bold, command: 'bold', label: 'Bold' }, { icon: Italic, command: 'italic', label: 'Italic' }, { icon: Underline, command: 'underline', label: 'Underline' }, { icon: Heading2, command: 'formatBlock', value: 'H2', label: 'Heading' }, { icon: List, command: 'insertUnorderedList', label: 'Bulleted list' }, { icon: ListOrdered, command: 'insertOrderedList', label: 'Numbered list' }, { icon: Quote, command: 'formatBlock', value: 'BLOCKQUOTE', label: 'Quote' }].map((tool) => {
                     const ToolIcon = tool.icon;
@@ -436,27 +496,6 @@ export default function Discover() {
                       <div className="px-3 py-2 text-xs text-gray-500 truncate">{file.name}</div>
                     </div>
                   )}
-                </div>
-                <div className="px-4 py-3 border-t border-gray-100 bg-white">
-                  <div className="flex items-center justify-between border border-gray-200 rounded-xl p-3">
-                    <span className="text-sm font-bold text-gray-700">Add to your post</span>
-                    <label className="cursor-pointer flex items-center gap-2 text-blue-500 hover:bg-blue-50 px-3 py-2 rounded-lg transition"><ImageIcon size={20} /><span className="text-xs font-bold">Photo</span><input type="file" className="hidden" accept="image/*" onChange={handlePostImageChange} /></label>
-                  </div>
-
-                  <div className="flex items-center justify-between border border-gray-200 rounded-xl p-3 mt-3">
-                    <span className="text-sm font-bold text-gray-700">Who can see this?</span>
-                    <select
-                      value={postVisibility}
-                      onChange={(e) => setPostVisibility(e.target.value)}
-                      className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-1.5 text-xs font-semibold outline-none focus:ring-2 focus:ring-[#00A3FF]"
-                    >
-                      <option value="public">🌍 Public — Everyone</option>
-                      <option value="companions">👥 Companions — Mutual followers</option>
-                      <option value="private">🔒 Private — Only you</option>
-                    </select>
-                  </div>
-
-                  <button type="button" onClick={handleCreatePost} disabled={isPosting || (!(editorRef.current?.innerText || '').trim() && !file)} className="w-full mt-4 bg-[#00A3FF] hover:bg-blue-600 disabled:opacity-50 text-white py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition">{isPosting ? 'Publishing...' : <><Send size={17} /> Publish Post</>}</button>
                 </div>
               </motion.div>
             </motion.div>
