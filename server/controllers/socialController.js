@@ -957,7 +957,22 @@ exports.getMyApplications = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+exports.getMyApplications = async (req, res) => {
+  try {
+    const apps = await Application.find({ applicant: req.userId })
+      .populate({ path: 'job', populate: { path: 'business', select: 'brandName legalName logoUrl' } })
+      .sort({ createdAt: -1 }).lean();
+    res.json(apps.filter(a => a.job));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+};
 
+exports.getMySavedPosts = async (req, res) => {
+  try {
+    const posts = await Post.find({ saves: req.userId })
+      .populate('author', 'name profileImageUrl').sort({ createdAt: -1 }).lean();
+    res.json(posts);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+};
 // --- GET MY SAVED POSTS (posts I bookmarked) ---
 exports.getMySavedPosts = async (req, res) => {
   try {
