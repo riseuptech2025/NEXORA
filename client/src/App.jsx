@@ -17,6 +17,7 @@ import JobDetails from './pages/JobDetails';
 import Work from './pages/Work';
 import ApplyJob from './pages/ApplyJob';
 import Business from './pages/Business';
+import RoshyAI from './pages/RoshyAI';
 
 function AppRoutes() {
   return (
@@ -46,6 +47,7 @@ function AppRoutes() {
         <Route path="/wallet" element={<Wallet />} />
         <Route path="/job/:id/apply" element={<ApplyJob />} />
         {/* You can add more pages here easily later! */}
+        <Route path="/roshy-ai" element={<RoshyAI />} /> {/* <-- Add this */}
         {/* <Route path="/profile" element={<Profile />} /> */}
       </Route>
 
