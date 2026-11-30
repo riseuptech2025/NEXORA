@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Home as HomeIcon,
@@ -8,8 +8,6 @@ import {
   User,
   Crown,
   LogOut,
-  ShoppingBag,
-  Users2Icon,
   Menu,
   X,
 } from 'lucide-react';
@@ -17,7 +15,11 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 
-const ITEM_SIZE = 56; // w-14 h-14
+const BTN_SIZE = 56;       // toggle button size
+const ITEM_SIZE = 56;      // each nav item size
+const GAP = 12;            // gap between items
+const EDGE_PAD = 12;       // min distance from screen edge
+const MENU_PAD = 10;       // gap between toggle and menu group
 
 export default function Layout() {
   const { logout } = useAuth();
@@ -27,15 +29,16 @@ export default function Layout() {
   const currentPath = location.pathname;
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [togglePos, setTogglePos] = useState({ x: null, y: null });
-  const dragConstraintsRef = useRef(null);
+  const [viewportTick, setViewportTick] = useState(0);
+  const containerRef = useRef(null);
   const btnRef = useRef(null);
 
-  // Radial config computed dynamically based on button position
-  const [radial, setRadial] = useState({
-    radius: 92,
-    arcStart: 180,
-    arcEnd: 0,
+  // Computed layout for the floating menu
+  const [layout, setLayout] = useState({
+    side: 'up',       // 'up' | 'down'
+    align: 'center',  // horizontal alignment relative to button
+    menuLeft: 0,
+    menuTop: 0,
   });
 
   const navItems = [
@@ -54,52 +57,66 @@ export default function Layout() {
     navigate('/login');
   };
 
-  // Recompute radius/arc whenever menu opens or toggle moves
-  useEffect(() => {
+  // Total height of the stacked menu (5 items + gaps)
+  const menuHeight = navItems.length * ITEM_SIZE + (navItems.length - 1) * GAP;
+  const menuWidth = ITEM_SIZE;
+
+  // Recompute placement whenever menu opens or button moves
+  useLayoutEffect(() => {
     if (!menuOpen) return;
     if (!btnRef.current) return;
 
     const rect = btnRef.current.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
-    // Space from button center to each screen edge (accounting for item radius)
-    const pad = ITEM_SIZE / 2 + 6;
-    const spaceLeft = cx - pad;
-    const spaceRight = vw - cx - pad;
-    const spaceTop = cy - pad;
-    const spaceBottom = vh - cy - pad;
+    const btnCenterX = rect.left + rect.width / 2;
+    const btnCenterY = rect.top + rect.height / 2;
 
-    // Max radius that keeps every item on-screen horizontally
-    // For a 180° arc, widest point is at radius horizontally.
-    const maxRadiusX = Math.min(spaceLeft, spaceRight);
-    // For vertical, the arc goes up by radius
-    const maxRadiusY = spaceTop;
+    // Decide vertical direction: prefer up, flip down if not enough space
+    const spaceAbove = rect.top - EDGE_PAD;
+    const spaceBelow = vh - rect.bottom - EDGE_PAD;
+    const need = menuHeight + MENU_PAD;
 
-    // Pick smallest safe radius (clamp between 60 and 100)
-    const radius = Math.max(56, Math.min(100, maxRadiusX, maxRadiusY));
-
-    // Decide arc: if button is in bottom half → arc upward (default).
-    // If near top → arc downward. If near left → arc to the right. Etc.
-    let arcStart = 180;
-    let arcEnd = 0;
-
-    // Vertical flip: if not enough space above, mirror downward
-    if (spaceTop < radius) {
-      // arc downward: angles 180 → 360 (i.e., 180 to 0 via bottom)
-      // Use negative sweep: 180 → 360 mapped to 180 → 0 going down.
-      arcStart = 180;
-      arcEnd = 360;
+    let side = 'up';
+    if (spaceAbove < need && spaceBelow >= need) side = 'down';
+    else if (spaceAbove < need && spaceBelow < need) {
+      // Not enough either way — pick the bigger side
+      side = spaceAbove >= spaceBelow ? 'up' : 'down';
     }
 
-    // If horizontal space is tight on a side, we could shift arc, but with
-    // clamping of radius above, items already fit. Keep simple.
+    // Compute menu top
+    let menuTop;
+    if (side === 'up') {
+      menuTop = rect.top - MENU_PAD - menuHeight;
+    } else {
+      menuTop = rect.bottom + MENU_PAD;
+    }
 
-    setRadial({ radius, arcStart, arcEnd });
-  }, [menuOpen, togglePos]);
+    // Clamp top to be inside viewport
+    menuTop = Math.max(EDGE_PAD, Math.min(vh - menuHeight - EDGE_PAD, menuTop));
+
+    // Horizontal: align menu center with button center, then clamp
+    let menuLeft = btnCenterX - menuWidth / 2;
+    menuLeft = Math.max(
+      EDGE_PAD,
+      Math.min(vw - menuWidth - EDGE_PAD, menuLeft)
+    );
+
+    // Alignment hint for transform origin so it feels like it opens from button
+    let align = 'center';
+    if (menuLeft + menuWidth / 2 < btnCenterX - 2) align = 'left';
+    else if (menuLeft + menuWidth / 2 > btnCenterX + 2) align = 'right';
+
+    setLayout({ side, align, menuLeft, menuTop });
+  }, [menuOpen, menuHeight, viewportTick]);
+
+  // Recalculate menu placement when the viewport changes size.
+  useEffect(() => {
+    const onResize = () => setViewportTick((tick) => tick + 1);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [menuOpen]);
 
   return (
     <div className="min-h-[100dvh] bg-[#F4F7FE] text-[#0F172A] font-sans flex relative">
@@ -177,9 +194,9 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      {/* MOBILE DRAGGABLE TOGGLE + RADIAL NAV */}
+      {/* MOBILE DRAGGABLE TOGGLE + FLOATING DOCK */}
       <div
-        ref={dragConstraintsRef}
+        ref={containerRef}
         className="lg:hidden fixed inset-0 z-50 pointer-events-none overflow-hidden"
       >
         {/* Backdrop when menu open */}
@@ -189,32 +206,116 @@ export default function Layout() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
               onClick={() => setMenuOpen(false)}
               className="absolute inset-0 bg-[#031A4A]/40 backdrop-blur-sm pointer-events-auto"
             />
           )}
         </AnimatePresence>
 
-        {/* Draggable toggle button */}
+        {/* Floating dock (vertical pill) */}
+        <AnimatePresence>
+          {menuOpen && (
+            <motion.div
+              initial={{
+                opacity: 0,
+                scale: 0.85,
+                y: layout.side === 'up' ? 10 : -10,
+              }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{
+                opacity: 0,
+                scale: 0.85,
+                y: layout.side === 'up' ? 10 : -10,
+              }}
+              transition={{ type: 'spring', stiffness: 340, damping: 28 }}
+              className="pointer-events-auto absolute flex flex-col items-center"
+              style={{
+                left: layout.menuLeft,
+                top: layout.menuTop,
+                width: menuWidth,
+                gap: GAP,
+              }}
+            >
+              {navItems.map((item, i) => {
+                const active = isActive(item.path);
+                return (
+                  <motion.button
+                    key={item.label}
+                    initial={{ opacity: 0, scale: 0.5, y: layout.side === 'up' ? 20 : -20 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.5 }}
+                    transition={{
+                      type: 'spring',
+                      stiffness: 420,
+                      damping: 26,
+                      delay: i * 0.035,
+                    }}
+                    onClick={() => {
+                      navigate(item.path);
+                      setMenuOpen(false);
+                    }}
+                    className="relative w-14 h-14 rounded-2xl flex flex-col items-center justify-center shadow-lg transition-transform active:scale-95"
+                    style={{
+                      background: active
+                        ? 'linear-gradient(135deg, #0055FF 0%, #00A3FF 100%)'
+                        : 'rgba(255,255,255,0.98)',
+                      border: active ? '1px solid transparent' : '1px solid #E8EEFA',
+                      color: active ? '#fff' : '#031A4A',
+                      boxShadow: active
+                        ? '0 10px 24px rgba(0,85,255,0.45)'
+                        : '0 8px 20px rgba(3,26,74,0.10)',
+                      backdropFilter: 'blur(8px)',
+                    }}
+                    aria-label={item.label}
+                  >
+                    <item.icon size={20} strokeWidth={active ? 2.6 : 2.1} />
+                    <span
+                      className="text-[8px] mt-0.5 font-bold tracking-wide"
+                      style={{ opacity: active ? 1 : 0.75 }}
+                    >
+                      {item.label}
+                    </span>
+
+                    {/* Active dot */}
+                    {active && (
+                      <span
+                        className="absolute -right-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#00A3FF]"
+                        style={{ boxShadow: '0 0 8px rgba(0,163,255,0.9)' }}
+                      />
+                    )}
+                  </motion.button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Draggable toggle */}
         <motion.button
           ref={btnRef}
           drag
-          dragConstraints={dragConstraintsRef}
-          dragElastic={0.12}
+          // The parent is fixed to the viewport, so the button is constrained
+          // to the visible screen area on every side.
+          dragConstraints={containerRef}
+          dragElastic={0}
           dragMomentum={false}
-          onDragEnd={(e, info) => {
-            setTogglePos({ x: info.point.x, y: info.point.y });
-          }}
-          onClick={() => setMenuOpen((v) => !v)}
-          style={{
-            left: togglePos.x !== null ? togglePos.x : undefined,
-            top: togglePos.y !== null ? togglePos.y : undefined,
-          }}
+          dragTransition={{ bounceStiffness: 600, bounceDamping: 30 }}
+          // onTap is used instead of onClick: Framer Motion cancels a tap
+          // automatically when the user has dragged the button.
+          onTap={() => setMenuOpen((open) => !open)}
           initial={false}
-          animate={togglePos.x === null ? { x: 0, y: 0 } : {}}
-          className="pointer-events-auto absolute bottom-6 right-5 w-14 h-14 rounded-full bg-gradient-to-br from-[#0055FF] to-[#00A3FF] text-white shadow-[0_10px_30px_rgba(0,85,255,0.45)] flex items-center justify-center active:scale-95 transition-transform"
+          className="pointer-events-auto absolute right-5 bottom-6 w-14 h-14 rounded-full bg-gradient-to-br from-[#0055FF] to-[#00A3FF] text-white flex items-center justify-center active:scale-95"
+          style={{ touchAction: 'none' }}
           aria-label="Toggle navigation"
         >
+          <span
+            className="absolute inset-0 rounded-full"
+            style={{
+              boxShadow:
+                '0 12px 32px rgba(0,85,255,0.45), 0 0 0 6px rgba(0,85,255,0.10)',
+            }}
+          />
           <AnimatePresence mode="wait" initial={false}>
             {menuOpen ? (
               <motion.span
@@ -223,6 +324,7 @@ export default function Layout() {
                 animate={{ rotate: 0, opacity: 1 }}
                 exit={{ rotate: 90, opacity: 0 }}
                 transition={{ duration: 0.15 }}
+                className="relative z-10"
               >
                 <X size={24} strokeWidth={2.6} />
               </motion.span>
@@ -233,79 +335,13 @@ export default function Layout() {
                 animate={{ rotate: 0, opacity: 1 }}
                 exit={{ rotate: -90, opacity: 0 }}
                 transition={{ duration: 0.15 }}
+                className="relative z-10"
               >
                 <Menu size={24} strokeWidth={2.6} />
               </motion.span>
             )}
           </AnimatePresence>
         </motion.button>
-
-        {/* Radial menu items */}
-        <AnimatePresence>
-          {menuOpen && (
-            <div
-              className="absolute w-14 h-14 pointer-events-none"
-              style={{
-                left: togglePos.x !== null ? togglePos.x : undefined,
-                top: togglePos.y !== null ? togglePos.y : undefined,
-                bottom: togglePos.x === null ? 24 : undefined,
-                right: togglePos.x === null ? 20 : undefined,
-              }}
-            >
-              {navItems.map((item, i) => {
-                const active = isActive(item.path);
-                const { radius, arcStart, arcEnd } = radial;
-                const angleStep = (arcEnd - arcStart) / (navItems.length - 1);
-                const angleDeg = arcStart + angleStep * i;
-                const angleRad = (angleDeg * Math.PI) / 180;
-
-                // Standard: arc upward → y negative
-                // For downward arc (arcEnd = 360), sin will naturally flip
-                const x = Math.cos(angleRad) * radius;
-                const y = -Math.sin(angleRad) * radius;
-
-                return (
-                  <motion.button
-                    key={item.label}
-                    initial={{ x: 0, y: 0, opacity: 0, scale: 0.4 }}
-                    animate={{ x, y, opacity: 1, scale: 1 }}
-                    exit={{ x: 0, y: 0, opacity: 0, scale: 0.4 }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 380,
-                      damping: 26,
-                      delay: i * 0.03,
-                    }}
-                    onClick={() => {
-                      navigate(item.path);
-                      setMenuOpen(false);
-                    }}
-                    className="pointer-events-auto absolute top-0 left-0 w-14 h-14 rounded-full flex flex-col items-center justify-center shadow-lg border"
-                    style={{
-                      background: active
-                        ? 'linear-gradient(135deg, #0055FF, #00A3FF)'
-                        : 'rgba(255,255,255,0.98)',
-                      borderColor: active ? 'transparent' : '#E8EEFA',
-                      color: active ? '#fff' : '#031A4A',
-                      boxShadow: active
-                        ? '0 8px 22px rgba(0,85,255,0.45)'
-                        : '0 8px 22px rgba(3,26,74,0.12)',
-                    }}
-                    aria-label={item.label}
-                  >
-                    <item.icon size={20} strokeWidth={active ? 2.6 : 2.1} />
-                    <span
-                      className="text-[8px] mt-0.5 font-bold tracking-wide"
-                      style={{ opacity: 0.9 }}
-                    >
-                      {item.label}
-                    </span>
-                  </motion.button>
-                );
-              })}
-            </div>
-          )}
-        </AnimatePresence>
       </div>
 
     </div>
