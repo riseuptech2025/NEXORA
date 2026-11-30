@@ -5,9 +5,12 @@ import {
   Briefcase, Store, Bot, Building2, Wallet, GraduationCap,
   MapPin, Clock, ChevronRight, Flame, Bell, Search,
   Users, FileText, Bookmark, Sparkles, ArrowUpRight, Plus,
+  Smartphone, Download,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+
+const APP_DOWNLOAD_URL = 'https://github.com/ramanand00/Nexora-Android/releases/download/v1.0.1/nexora.1.apk';
 
 const fadeInUp = {
   hidden: { opacity: 0, y: 20 },
@@ -31,7 +34,6 @@ export default function Home() {
   const [applications, setApplications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [profileData, setProfileData] = useState(null);
-  const [myPostCount, setMyPostCount] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -50,10 +52,9 @@ export default function Home() {
         api.getMyApplications(token),
         api.getNotifications(token),
         userId ? api.getUserById(userId, token) : Promise.resolve(null),
-        userId ? api.getUserPosts(userId, token) : Promise.resolve(null),
       ]);
 
-      const [jobsRes, postsRes, appsRes, notifRes, profileRes, myPostsRes] = results;
+      const [jobsRes, postsRes, appsRes, notifRes, profileRes] = results;
       const failedRequests = [];
 
       if (jobsRes.status === 'fulfilled') {
@@ -82,11 +83,6 @@ export default function Home() {
       } else if (profileRes.status === 'rejected') {
         failedRequests.push('profile');
       }
-      if (myPostsRes.status === 'fulfilled' && Array.isArray(myPostsRes.value)) {
-        setMyPostCount(myPostsRes.value.length);
-      } else if (myPostsRes.status === 'rejected') {
-        failedRequests.push('post count');
-      }
 
       setLoadError(failedRequests.length
         ? `Some dashboard data couldn't be loaded: ${failedRequests.join(', ')}.`
@@ -97,14 +93,8 @@ export default function Home() {
     load();
   }, [token, userId]);
 
-  // Activity stats
-  const stats = useMemo(() => ({
-    followers: profileData?.followers?.length ?? user?.followers?.length ?? 0,
-    following: profileData?.following?.length ?? user?.following?.length ?? 0,
-    posts: myPostCount,
-    applications: applications.length,
-    coins: profileData?.coins ?? user?.coins ?? 0,
-  }), [profileData, user, myPostCount, applications]);
+  // Coins for wallet display
+  const coins = profileData?.coins ?? user?.coins ?? 0;
 
   // Only real, working feature tiles
   const tiles = [
@@ -177,7 +167,7 @@ export default function Home() {
               className="flex items-center gap-1.5 bg-[#031A4A] text-white px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold hover:bg-[#003B99] transition shadow-md"
             >
               <Wallet size={14} className="text-[#00A3FF]" />
-              {stats.coins} NXC
+              {coins} NXC
             </button>
           </div>
         </div>
@@ -203,28 +193,6 @@ export default function Home() {
                 </div>
                 <h3 className="font-bold text-sm text-gray-900 leading-tight">{item.title}</h3>
                 <p className="text-[11px] text-gray-500 mt-1 leading-tight">{item.sub}</p>
-              </button>
-            ))}
-          </motion.div>
-
-          {/* Activity strip */}
-          <motion.div variants={fadeInUp} className="grid grid-cols-2 sm:grid-cols-4 gap-2 lg:gap-4">
-            {[
-              { icon: Users, label: 'Followers', value: stats.followers, onClick: () => navigate('/network') },
-              { icon: Users, label: 'Following', value: stats.following, onClick: () => navigate('/network') },
-              { icon: FileText, label: 'Posts', value: stats.posts, onClick: () => navigate('/profile?tab=posts') },
-              { icon: FileText, label: 'Applications', value: stats.applications, onClick: () => navigate('/profile?tab=applied') },
-            ].map((item) => (
-              <button
-                key={item.label}
-                onClick={item.onClick}
-                className="bg-white rounded-2xl p-3 lg:p-4 border border-gray-100 shadow-sm hover:shadow-md transition text-left"
-              >
-                <item.icon size={16} className="text-[#00A3FF] mb-1.5" />
-                <p className="text-base lg:text-xl font-bold text-gray-900 leading-none">
-                  {item.value}
-                </p>
-                <p className="text-[10px] lg:text-xs text-gray-500 font-medium mt-1">{item.label}</p>
               </button>
             ))}
           </motion.div>
@@ -357,7 +325,7 @@ export default function Home() {
               </motion.div>
             </div>
 
-            {/* RIGHT — Applications + quick links */}
+            {/* RIGHT — Applications + Rise AI + App download */}
             <div className="space-y-6">
               <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
                 <h3 className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2">
@@ -420,6 +388,29 @@ export default function Home() {
                 >
                   Open Rise AI
                 </button>
+              </motion.div>
+
+              {/* Mobile app download — desktop only */}
+              <motion.div
+                variants={fadeInUp}
+                className="hidden lg:block bg-white rounded-2xl p-5 border border-gray-100 shadow-sm"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[#E6F0FF] flex items-center justify-center mb-3">
+                  <Smartphone size={18} className="text-[#0055FF]" />
+                </div>
+                <h3 className="font-bold text-sm text-gray-900 mb-1">Get the Nexora App</h3>
+                <p className="text-[11px] text-gray-500 leading-relaxed mb-3">
+                  Install the Android app directly on your phone for a faster experience.
+                </p>
+                <a
+                  href={APP_DOWNLOAD_URL}
+                  download
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-center gap-1.5 bg-[#031A4A] text-white font-bold text-xs py-2 rounded-lg hover:bg-[#003B99] transition"
+                >
+                  <Download size={14} className="text-[#00A3FF]" />
+                  Download APK
+                </a>
               </motion.div>
             </div>
           </div>

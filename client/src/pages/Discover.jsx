@@ -421,10 +421,7 @@ export default function Discover() {
       <p className="text-xs text-gray-500 mt-1">Share your ideas, knowledge and experiences.</p>
     </div>
     <div className="flex items-center gap-2 shrink-0">
-      {/* <label className="cursor-pointer flex items-center gap-1.5 text-blue-500 hover:bg-blue-50 px-3 py-2 rounded-full text-xs font-bold transition">
-        <ImageIcon size={16} /> Photo
-        <input type="file" className="hidden" accept="image/*" onChange={handlePostImageChange} />
-      </label> */}
+      
       <button
         type="button"
         onClick={handleCreatePost}
