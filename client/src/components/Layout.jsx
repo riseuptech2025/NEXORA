@@ -26,7 +26,7 @@ export default function Layout() {
   const navItems = [
     { icon: HomeIcon, label: 'Home', path: '/home' },
     { icon: Compass, label: 'Discover', path: '/discover' },
-    { icon: Bot, label: 'Roshy AI', path: '/roshy-ai' },
+    { icon: Bot, label: 'Nexon AI', path: '/roshy-ai' },
     { icon: Briefcase, label: 'Work', path: '/work' },
     { icon: User, label: 'Profile', path: '/profile' },
   ];
