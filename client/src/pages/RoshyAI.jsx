@@ -21,7 +21,7 @@ export default function RoshyAI() {
           <Bot size={40} className="text-[#00A3FF] mx-auto mb-3" />
 
           <h2 className="text-lg font-bold text-gray-900 mb-1">
-            Rise AI is not configured
+            Nexon AI is not configured
           </h2>
 
           <p className="text-sm text-gray-500">
@@ -51,7 +51,7 @@ export default function RoshyAI() {
                 className="animate-spin text-[#00A3FF]"
               />
               <p className="text-sm text-gray-500">
-                Loading Rise AI…
+                Loading Nexon AI…
               </p>
             </div>
           </div>
@@ -62,7 +62,7 @@ export default function RoshyAI() {
           <div className="absolute inset-0 flex items-center justify-center bg-white z-10 p-6 text-center">
             <div>
               <p className="text-sm font-bold text-gray-800 mb-1">
-                Could not load Rise AI
+                Could not load Nexon AI
               </p>
 
               <p className="text-xs text-gray-500 mb-3">
@@ -81,11 +81,11 @@ export default function RoshyAI() {
           </div>
         )}
 
-        {/* Rise AI iframe */}
+        {/* Nexon AI iframe */}
         <iframe
           ref={iframeRef}
           src={RISE_AI_URL}
-          title="Rise AI"
+          title="Nexon AI"
           className="w-full h-full border-0"
           allow="clipboard-read; clipboard-write"
           sandbox="

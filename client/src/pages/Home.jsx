@@ -126,7 +126,7 @@ export default function Home() {
   const mobileTiles = [
     { icon: Briefcase, title: 'Jobs & Work', sub: 'Find opportunities', color: 'text-[#0055FF]', bg: 'bg-[#E6F0FF]', onClick: () => navigate('/work') },
     { icon: Building2, title: 'Business', sub: 'Manage your company', color: 'text-[#0055FF]', bg: 'bg-[#E6F0FF]', onClick: () => navigate('/business') },
-    { icon: Bot, title: 'Rise AI', sub: 'Ask anything', color: 'text-[#0055FF]', bg: 'bg-[#E6F0FF]', onClick: () => navigate('/roshy-ai') },
+    { icon: Bot, title: 'Nexon AI', sub: 'Ask anything', color: 'text-[#0055FF]', bg: 'bg-[#E6F0FF]', onClick: () => navigate('/roshy-ai') },
     { icon: Wallet, title: 'Riseup-Pay', sub: 'Coins & rewards', color: 'text-[#0055FF]', bg: 'bg-[#E6F0FF]', onClick: () => navigate('/wallet') },
   ];
 
@@ -287,7 +287,7 @@ export default function Home() {
             </motion.div>
           </div>
 
-          {/* RIGHT — Applications + Rise AI + App download */}
+          {/* RIGHT — Applications + Nexon AI + App download */}
           <div className="space-y-6">
             <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
               <h3 className="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2">
@@ -340,7 +340,7 @@ export default function Home() {
 
             <motion.div variants={fadeInUp} className="bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-5 text-white">
               <Bot size={22} className="text-[#00A3FF] mb-2" />
-              <h3 className="font-bold text-sm mb-1">Ask Rise AI</h3>
+              <h3 className="font-bold text-sm mb-1">Ask Nexon AI</h3>
               <p className="text-[11px] text-blue-200 leading-relaxed mb-3">
                 Need help writing a resume, preparing for interviews, or exploring ideas?
               </p>
@@ -348,7 +348,7 @@ export default function Home() {
                 onClick={() => navigate('/roshy-ai')}
                 className="w-full bg-white text-[#031A4A] font-bold text-xs py-2 rounded-lg hover:bg-gray-100 transition"
               >
-                Open Rise AI
+                Open Nexon AI
               </button>
             </motion.div>
 
@@ -579,15 +579,15 @@ export default function Home() {
           <div className="bg-gradient-to-br from-[#031A4A] to-[#0055FF] rounded-2xl p-6 border border-white/10 shadow-lg relative overflow-hidden">
             <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full blur-xl -mr-5 -mt-5" />
             <Bot size={28} className="text-white mb-3" />
-            <h3 className="font-bold text-lg mb-2 text-white">Rise AI Assistant</h3>
+            <h3 className="font-bold text-lg mb-2 text-white">Nexon AI Assistant</h3>
             <p className="text-xs text-blue-100 mb-4 leading-relaxed">
-              Need help writing a resume, preparing for interviews, or exploring ideas? Ask Rise AI anything.
+              Need help writing a resume, preparing for interviews, or exploring ideas? Ask Nexon AI anything.
             </p>
             <button
               onClick={() => navigate('/roshy-ai')}
               className="w-full bg-white text-[#031A4A] font-bold text-sm py-2.5 rounded-xl hover:bg-gray-100 transition flex justify-center items-center gap-2"
             >
-              <Sparkles size={16} /> Open Rise AI
+              <Sparkles size={16} /> Open Nexon AI
             </button>
           </div>
 
