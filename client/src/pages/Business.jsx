@@ -5,7 +5,8 @@ import {
   Building2, ArrowLeft, LayoutDashboard, Briefcase, Users,
   Plus, CheckCircle, XCircle, Clock, MapPin, Globe, Mail, Phone,
   ExternalLink, ShieldCheck, FileText, Crown, Settings, Bell,
-  Calendar, UserCheck, TrendingUp, Image as ImageIcon, Upload, Loader2
+  Calendar, UserCheck, TrendingUp, Image as ImageIcon, Upload, Loader2,
+  RefreshCw, AlertCircle
 } from 'lucide-react';
 import { api } from '../lib/api';
 import BusinessForm from '../components/BusinessForm';
@@ -117,7 +118,7 @@ export default function Business() {
     );
   }
 
-  // --- REGISTRATION FORM (If no business) ---
+  // --- 1. REGISTRATION FORM (If no business exists) ---
   if (!dashboardData?.business) {
     return (
       <div className="min-h-screen bg-[#F4F7FE] font-sans">
@@ -132,13 +133,85 @@ export default function Business() {
             <Building2 size={20} className="text-[#00A3FF]" /> Register Your Business
           </h1>
         </div>
-        <BusinessForm onSuccess={() => window.location.reload()} />
+        {/* Trigger fetchDashboard on success instead of full reload */}
+        <BusinessForm onSuccess={() => fetchDashboard()} />
       </div>
     );
   }
 
   const { business, jobs, applications } = dashboardData;
 
+  // --- 2. PENDING / REJECTED STATE (Waiting for Admin Approval) ---
+  if (business.status !== 'Verified') {
+    return (
+      <div className="min-h-screen bg-[#F4F7FE] font-sans flex flex-col items-center justify-center p-4">
+        <motion.div 
+          initial={{ opacity: 0, scale: 0.95 }} 
+          animate={{ opacity: 1, scale: 1 }} 
+          className="bg-white rounded-3xl p-8 max-w-lg w-full text-center shadow-xl border border-gray-100"
+        >
+          {business.status === 'Rejected' ? (
+            <>
+              <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-5 text-red-500">
+                <XCircle size={40} />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-900 mb-2">Application Rejected</h2>
+              <p className="text-gray-500 text-sm mb-6 leading-relaxed">
+                Unfortunately, your business verification was not approved. Please review your documents and try registering again, or contact support.
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-5 text-amber-500">
+                <Clock size={40} className="animate-pulse" />
+              </div>
+              <h2 className="text-2xl font-bold text-gray-900 mb-2">Application Submitted!</h2>
+              <p className="text-gray-500 text-sm mb-6 leading-relaxed">
+                Your business profile has been submitted successfully. Our verification team is currently reviewing your documents. This usually takes 24-48 hours.
+              </p>
+            </>
+          )}
+
+          {/* Submission Summary */}
+          <div className="bg-gray-50 rounded-xl p-4 border border-gray-100 text-left mb-6 space-y-3">
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-500">Company</span>
+              <span className="font-bold text-gray-900">{business.brandName || business.legalName}</span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-500">Application ID</span>
+              <span className="font-mono font-bold text-gray-700 text-xs bg-white px-2 py-0.5 rounded border border-gray-200">{business.applicationId}</span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-500">Current Status</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                business.status === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'
+              }`}>
+                {business.status}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex gap-3">
+            <button
+              onClick={() => navigate('/home')}
+              className="flex-1 bg-gray-100 text-gray-700 font-bold py-3 rounded-xl hover:bg-gray-200 transition"
+            >
+              Back to Home
+            </button>
+            <button
+              onClick={fetchDashboard}
+              className="flex-1 bg-[#00A3FF] text-white font-bold py-3 rounded-xl hover:bg-blue-600 transition flex items-center justify-center gap-2"
+            >
+              <RefreshCw size={16} /> Check Status
+            </button>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
+
+  // --- 3. VERIFIED DASHBOARD (Admin has approved) ---
   const pendingCount = applications.filter(a => a.status === 'Pending').length;
   const hiredCount = applications.filter(a => a.status === 'Accepted').length;
 
@@ -152,9 +225,7 @@ export default function Business() {
   return (
     <div className="min-h-screen bg-[#F4F7FE] pb-20 font-sans">
 
-      {/* =============================================
-          HERO SECTION — navbar lives here
-      ============================================= */}
+      {/* HERO SECTION */}
       <div className="bg-gradient-to-br from-[#031A4A] via-[#0A1C4F] to-[#003B99] rounded-b-[32px] sm:rounded-b-[40px] pt-6 sm:pt-8 pb-6 sm:pb-8 px-4 relative overflow-hidden shadow-lg">
         <div className="absolute top-10 right-0 w-48 h-48 sm:w-64 sm:h-64 opacity-20 pointer-events-none">
           <Building2 className="w-full h-full text-white blur-[2px] scale-150 translate-x-10" />
@@ -274,7 +345,7 @@ export default function Business() {
         </div>
       </div>
 
-      {/* ============ CONTENT ============ */}
+      {/* CONTENT */}
       <div className="max-w-6xl mx-auto px-4 lg:px-8 mt-6">
         <AnimatePresence mode="wait">
           <motion.div key={activeTab} initial="hidden" animate="visible" variants={staggerContainer}>
@@ -301,6 +372,7 @@ export default function Business() {
                           <img
                             src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${app.applicant?.name}`}
                             className="w-9 h-9 rounded-full border border-gray-200 shrink-0"
+                            alt="Applicant"
                           />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-bold text-gray-900 truncate">{app.applicant?.name}</p>
@@ -374,7 +446,6 @@ export default function Business() {
             {activeTab === 'Profile' && (
               <motion.div variants={fadeInUp} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="space-y-6 lg:col-span-2">
-                  {/* Company Information */}
                   <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-gray-100">
                     <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
                       <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Company Information
@@ -409,7 +480,6 @@ export default function Business() {
                     </div>
                   </div>
 
-                  {/* Contact Details */}
                   <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-gray-100">
                     <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
                       <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Contact Details
@@ -454,7 +524,6 @@ export default function Business() {
                     </div>
                   </div>
 
-                  {/* About Company */}
                   <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-gray-100">
                     <h2 className="text-base sm:text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
                       <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> About Company
@@ -466,7 +535,6 @@ export default function Business() {
                 </div>
 
                 <div className="space-y-6">
-                  {/* Address card */}
                   <motion.div variants={fadeInUp} className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
                     <h2 className="text-base font-bold text-gray-900 mb-3 flex items-center gap-2">
                       <MapPin size={18} className="text-[#00A3FF]" /> Address
@@ -479,7 +547,6 @@ export default function Business() {
                     </p>
                   </motion.div>
 
-                  {/* Verification card */}
                   <motion.div
                     variants={fadeInUp}
                     className="bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-5 shadow-lg text-white relative overflow-hidden"
@@ -608,6 +675,7 @@ export default function Business() {
                       <img
                         src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${app.applicant?.name}`}
                         className="w-11 h-11 sm:w-14 sm:h-14 rounded-full border-2 border-gray-100 shrink-0"
+                        alt="Applicant"
                       />
                       <div className="min-w-0 flex-1">
                         <h3 className="font-bold text-gray-900 text-sm sm:text-base truncate">
