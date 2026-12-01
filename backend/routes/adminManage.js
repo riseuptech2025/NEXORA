@@ -5,6 +5,7 @@ const { requireAdmin, requireSuperAdmin } = require('../middleware/adminAuth');
 const User = require('../models/User');
 const Business = require('../models/Business');
 const Post = require('../models/Post');
+const { listFeedback, updateFeedbackStatus } = require('../controllers/feedbackAdminController');
 
 /* ============================================================
  *  EXISTING ROUTES (unchanged behavior, but admin users are
@@ -119,6 +120,10 @@ router.get('/admins', ...requireSuperAdmin, async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+
+router.get('/feedback', requireAdmin, listFeedback);
+router.put('/feedback/:id/status', requireAdmin, updateFeedbackStatus);
 
 // Create a new admin (role must be 'admin' — only bootstrapping creates superadmins)
 router.post('/admins', ...requireSuperAdmin, async (req, res) => {

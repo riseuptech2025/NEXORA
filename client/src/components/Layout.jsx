@@ -10,16 +10,18 @@ import {
   LogOut,
   Menu,
   X,
+  MessageSquarePlus,
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import FeedbackModal from '../components/FeedbackModal';
 
-const BTN_SIZE = 56;       // toggle button size
-const ITEM_SIZE = 56;      // each nav item size
-const GAP = 12;            // gap between items
-const EDGE_PAD = 12;       // min distance from screen edge
-const MENU_PAD = 10;       // gap between toggle and menu group
+const BTN_SIZE = 56;
+const ITEM_SIZE = 56;
+const GAP = 12;
+const EDGE_PAD = 12;
+const MENU_PAD = 10;
 
 export default function Layout() {
   const { logout } = useAuth();
@@ -29,14 +31,14 @@ export default function Layout() {
   const currentPath = location.pathname;
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [viewportTick, setViewportTick] = useState(0);
   const containerRef = useRef(null);
   const btnRef = useRef(null);
 
-  // Computed layout for the floating menu
   const [layout, setLayout] = useState({
-    side: 'up',       // 'up' | 'down'
-    align: 'center',  // horizontal alignment relative to button
+    side: 'up',
+    align: 'center',
     menuLeft: 0,
     menuTop: 0,
   });
@@ -57,11 +59,11 @@ export default function Layout() {
     navigate('/login');
   };
 
-  // Total height of the stacked menu (5 items + gaps)
-  const menuHeight = navItems.length * ITEM_SIZE + (navItems.length - 1) * GAP;
+  // Include the Feedback item in mobile float math
+  const mobileMenuItems = navItems.length + 1; // +1 for Feedback
+  const menuHeight = mobileMenuItems * ITEM_SIZE + (mobileMenuItems - 1) * GAP;
   const menuWidth = ITEM_SIZE;
 
-  // Recompute placement whenever menu opens or button moves
   useLayoutEffect(() => {
     if (!menuOpen) return;
     if (!btnRef.current) return;
@@ -71,9 +73,7 @@ export default function Layout() {
     const vh = window.innerHeight;
 
     const btnCenterX = rect.left + rect.width / 2;
-    const btnCenterY = rect.top + rect.height / 2;
 
-    // Decide vertical direction: prefer up, flip down if not enough space
     const spaceAbove = rect.top - EDGE_PAD;
     const spaceBelow = vh - rect.bottom - EDGE_PAD;
     const need = menuHeight + MENU_PAD;
@@ -81,29 +81,18 @@ export default function Layout() {
     let side = 'up';
     if (spaceAbove < need && spaceBelow >= need) side = 'down';
     else if (spaceAbove < need && spaceBelow < need) {
-      // Not enough either way — pick the bigger side
       side = spaceAbove >= spaceBelow ? 'up' : 'down';
     }
 
-    // Compute menu top
     let menuTop;
-    if (side === 'up') {
-      menuTop = rect.top - MENU_PAD - menuHeight;
-    } else {
-      menuTop = rect.bottom + MENU_PAD;
-    }
+    if (side === 'up') menuTop = rect.top - MENU_PAD - menuHeight;
+    else menuTop = rect.bottom + MENU_PAD;
 
-    // Clamp top to be inside viewport
     menuTop = Math.max(EDGE_PAD, Math.min(vh - menuHeight - EDGE_PAD, menuTop));
 
-    // Horizontal: align menu center with button center, then clamp
     let menuLeft = btnCenterX - menuWidth / 2;
-    menuLeft = Math.max(
-      EDGE_PAD,
-      Math.min(vw - menuWidth - EDGE_PAD, menuLeft)
-    );
+    menuLeft = Math.max(EDGE_PAD, Math.min(vw - menuWidth - EDGE_PAD, menuLeft));
 
-    // Alignment hint for transform origin so it feels like it opens from button
     let align = 'center';
     if (menuLeft + menuWidth / 2 < btnCenterX - 2) align = 'left';
     else if (menuLeft + menuWidth / 2 > btnCenterX + 2) align = 'right';
@@ -111,9 +100,8 @@ export default function Layout() {
     setLayout({ side, align, menuLeft, menuTop });
   }, [menuOpen, menuHeight, viewportTick]);
 
-  // Recalculate menu placement when the viewport changes size.
   useEffect(() => {
-    const onResize = () => setViewportTick((tick) => tick + 1);
+    const onResize = () => setViewportTick((t) => t + 1);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [menuOpen]);
@@ -121,7 +109,7 @@ export default function Layout() {
   return (
     <div className="min-h-[100dvh] bg-[#F4F7FE] text-[#0F172A] font-sans flex relative">
 
-      {/* DESKTOP SIDEBAR - PRESERVED */}
+      {/* DESKTOP SIDEBAR */}
       <aside className="hidden lg:flex flex-col w-[260px] bg-[#031A4A] text-white fixed h-full z-20 border-r border-white/10 shadow-2xl">
         <div
           className="p-6 flex items-center gap-3 border-b border-white/10 cursor-pointer"
@@ -162,6 +150,15 @@ export default function Layout() {
               </button>
             );
           })}
+
+          {/* Feedback button */}
+          <button
+            onClick={() => setFeedbackOpen(true)}
+            className="w-full flex items-center gap-4 px-4 py-3 rounded-xl text-[#00A3FF] bg-white/5 border border-white/10 hover:bg-white/10 transition"
+          >
+            <MessageSquarePlus size={20} />
+            <span className="text-sm font-bold">Feedback</span>
+          </button>
         </nav>
 
         <div className="p-4 mb-4">
@@ -199,7 +196,6 @@ export default function Layout() {
         ref={containerRef}
         className="lg:hidden fixed inset-0 z-50 pointer-events-none overflow-hidden"
       >
-        {/* Backdrop when menu open */}
         <AnimatePresence>
           {menuOpen && (
             <motion.div
@@ -213,29 +209,15 @@ export default function Layout() {
           )}
         </AnimatePresence>
 
-        {/* Floating dock (vertical pill) */}
         <AnimatePresence>
           {menuOpen && (
             <motion.div
-              initial={{
-                opacity: 0,
-                scale: 0.85,
-                y: layout.side === 'up' ? 10 : -10,
-              }}
+              initial={{ opacity: 0, scale: 0.85, y: layout.side === 'up' ? 10 : -10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{
-                opacity: 0,
-                scale: 0.85,
-                y: layout.side === 'up' ? 10 : -10,
-              }}
+              exit={{ opacity: 0, scale: 0.85, y: layout.side === 'up' ? 10 : -10 }}
               transition={{ type: 'spring', stiffness: 340, damping: 28 }}
               className="pointer-events-auto absolute flex flex-col items-center"
-              style={{
-                left: layout.menuLeft,
-                top: layout.menuTop,
-                width: menuWidth,
-                gap: GAP,
-              }}
+              style={{ left: layout.menuLeft, top: layout.menuTop, width: menuWidth, gap: GAP }}
             >
               {navItems.map((item, i) => {
                 const active = isActive(item.path);
@@ -245,16 +227,8 @@ export default function Layout() {
                     initial={{ opacity: 0, scale: 0.5, y: layout.side === 'up' ? 20 : -20 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.5 }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 420,
-                      damping: 26,
-                      delay: i * 0.035,
-                    }}
-                    onClick={() => {
-                      navigate(item.path);
-                      setMenuOpen(false);
-                    }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 26, delay: i * 0.035 }}
+                    onClick={() => { navigate(item.path); setMenuOpen(false); }}
                     className="relative w-14 h-14 rounded-2xl flex flex-col items-center justify-center shadow-lg transition-transform active:scale-95"
                     style={{
                       background: active
@@ -270,14 +244,9 @@ export default function Layout() {
                     aria-label={item.label}
                   >
                     <item.icon size={20} strokeWidth={active ? 2.6 : 2.1} />
-                    <span
-                      className="text-[8px] mt-0.5 font-bold tracking-wide"
-                      style={{ opacity: active ? 1 : 0.75 }}
-                    >
+                    <span className="text-[8px] mt-0.5 font-bold tracking-wide" style={{ opacity: active ? 1 : 0.75 }}>
                       {item.label}
                     </span>
-
-                    {/* Active dot */}
                     {active && (
                       <span
                         className="absolute -right-1 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#00A3FF]"
@@ -287,6 +256,27 @@ export default function Layout() {
                   </motion.button>
                 );
               })}
+
+              {/* Feedback item */}
+              <motion.button
+                initial={{ opacity: 0, scale: 0.5, y: layout.side === 'up' ? 20 : -20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.5 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 26, delay: navItems.length * 0.035 }}
+                onClick={() => { setMenuOpen(false); setFeedbackOpen(true); }}
+                className="relative w-14 h-14 rounded-2xl flex flex-col items-center justify-center shadow-lg active:scale-95"
+                style={{
+                  background: 'rgba(255,255,255,0.98)',
+                  border: '1px solid #E8EEFA',
+                  color: '#031A4A',
+                  boxShadow: '0 8px 20px rgba(3,26,74,0.10)',
+                  backdropFilter: 'blur(8px)',
+                }}
+                aria-label="Feedback"
+              >
+                <MessageSquarePlus size={20} strokeWidth={2.1} />
+                <span className="text-[8px] mt-0.5 font-bold tracking-wide opacity-75">Feedback</span>
+              </motion.button>
             </motion.div>
           )}
         </AnimatePresence>
@@ -295,14 +285,10 @@ export default function Layout() {
         <motion.button
           ref={btnRef}
           drag
-          // The parent is fixed to the viewport, so the button is constrained
-          // to the visible screen area on every side.
           dragConstraints={containerRef}
           dragElastic={0}
           dragMomentum={false}
           dragTransition={{ bounceStiffness: 600, bounceDamping: 30 }}
-          // onTap is used instead of onClick: Framer Motion cancels a tap
-          // automatically when the user has dragged the button.
           onTap={() => setMenuOpen((open) => !open)}
           initial={false}
           className="pointer-events-auto absolute right-5 bottom-6 w-14 h-14 rounded-full bg-gradient-to-br from-[#0055FF] to-[#00A3FF] text-white flex items-center justify-center active:scale-95"
@@ -311,10 +297,7 @@ export default function Layout() {
         >
           <span
             className="absolute inset-0 rounded-full"
-            style={{
-              boxShadow:
-                '0 12px 32px rgba(0,85,255,0.45), 0 0 0 6px rgba(0,85,255,0.10)',
-            }}
+            style={{ boxShadow: '0 12px 32px rgba(0,85,255,0.45), 0 0 0 6px rgba(0,85,255,0.10)' }}
           />
           <AnimatePresence mode="wait" initial={false}>
             {menuOpen ? (
@@ -344,6 +327,8 @@ export default function Layout() {
         </motion.button>
       </div>
 
+      {/* Feedback modal — rendered once at root */}
+      <FeedbackModal isOpen={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </div>
   );
 }

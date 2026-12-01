@@ -22,6 +22,7 @@ app.get('/', (req, res) => res.json({ ok: true, service: 'Nexora API' }));
 // Routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/social', require('./routes/social'));
+app.use('/api/feedback', require('./routes/feedback'));
 // 404
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 

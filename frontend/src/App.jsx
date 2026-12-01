@@ -8,6 +8,8 @@ import ManageUsers from './pages/ManageUsers';
 import UserDetails from './pages/UserDetails';
 import ManageAdmins from './pages/ManageAdmins';
 import SuperAdminRoute from './components/SuperAdminRoute';
+import ManageFeedback from './pages/ManageFeedback';
+
 
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('admin_token');
@@ -33,7 +35,7 @@ export default function App() {
           <Route path="users/:id" element={<UserDetails />} />
           <Route path="businesses" element={<ManageBusinesses />} />
           <Route path="businesses/:id" element={<BusinessDetails />} />
-
+          <Route path="/dashboard/feedback" element={<ManageFeedback />} />
           {/* Super-admin only */}
           <Route
             path="admins"

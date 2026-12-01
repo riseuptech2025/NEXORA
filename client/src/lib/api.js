@@ -29,7 +29,18 @@ export const api = {
   getAllJobs: (token) => request('/api/social/jobs', { token }),
   getMyApplications: (token) =>
   request('/api/social/applications/my', { token }),
-
+// Feedback
+submitFeedback: async (formData, token) => {
+  const res = await fetch(`${import.meta.env.VITE_API_URL}/api/feedback`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to submit feedback');
+  return data;
+},
+getMyFeedback: (token) => request('/api/feedback/my', { token }),
 getMySavedPosts: (token) =>
   request('/api/social/posts/saved/my', { token }),
   getPosts: (token, tab = 'foryou') => request(`/api/social/posts?tab=${tab}`, { token }),

@@ -2,6 +2,8 @@ import { useNavigate, Link, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Building2, LogOut, ShieldCheck, ShieldAlert, UserCog,
 } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
+
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
@@ -25,6 +27,7 @@ export default function AdminDashboard() {
     ...(isSuperAdmin
       ? [{ icon: UserCog, label: 'Admins', path: '/dashboard/admins' }]
       : []),
+    { icon: MessageSquare, label: 'Feedback', path: '/dashboard/feedback' }
   ];
 
   const isActive = (path) =>
