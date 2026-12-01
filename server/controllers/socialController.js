@@ -61,8 +61,8 @@ exports.getUserProfile = async (req, res) => {
 
     const targetUser = await User.findById(targetUserId)
       .select('-password -notifications')
-      .populate('followers', 'name occupation')
-      .populate('following', 'name occupation');
+      .populate('followers', 'name occupation profileImageUrl')  // ← ADD
+      .populate('following', 'name occupation profileImageUrl'); // ← ADD
 
     const currentUser = await User.findById(currentUserId);
     if (!targetUser) return res.status(404).json({ error: 'User not found' });
@@ -103,7 +103,7 @@ exports.getSuggestions = async (req, res) => {
 
     // Find users I don't follow
     const potentialUsers = await User.find({ _id: { $nin: excludedIds } })
-      .select('name occupation followers')
+      .select('name occupation followers profileImageUrl') 
       .limit(20);
 
     // Sort by number of mutual connections
@@ -206,18 +206,7 @@ exports.createPost = async (req, res) => {
   }
 };
 
-// --- 5. GET ALL POSTS (Feed) ---
-// exports.getPosts = async (req, res) => {
-//   try {
-//     const posts = await Post.find()
-//       .populate('author', 'name occupation')
-//       .populate('comments.user', 'name')
-//       .sort({ createdAt: -1 });
-//     res.status(200).json(posts);
-//   } catch (err) {
-//     res.status(500).json({ error: err.message });
-//   }
-// };
+
 // --- GET POSTS (With Tabs Logic + Visibility) ---
 exports.getPosts = async (req, res) => {
   try {
@@ -249,8 +238,8 @@ exports.getPosts = async (req, res) => {
 
     // For You — public only
     const posts = await Post.find({ visibility: 'public' })   // ✅ KEY FILTER
-      .populate('author', 'name occupation profileImageUrl')
-      .populate('comments.user', 'name')
+      .populate('comments.user', 'name profileImageUrl')
+      // .populate('comments.user', 'name')
       .sort({ createdAt: -1 })
       .limit(50);
 
@@ -260,20 +249,8 @@ exports.getPosts = async (req, res) => {
   }
 };
 
-// ... existing imports (User, Post, cloudinary)
 
-// --- GET POSTS BY USER ID ---
-// exports.getUserPosts = async (req, res) => {
-//   try {
-//     const posts = await Post.find({ author: req.params.id })
-//       .populate('author', 'name occupation')
-//       .populate('comments.user', 'name')
-//       .sort({ createdAt: -1 });
-//     res.status(200).json(posts);
-//   } catch (err) {
-//     res.status(500).json({ error: err.message });
-//   }
-// };
+
 // --- GET POSTS BY USER ID (Visibility-aware) ---
 exports.getUserPosts = async (req, res) => {
   try {
@@ -290,7 +267,7 @@ exports.getUserPosts = async (req, res) => {
 
     const posts = await Post.find(query)
       .populate('author', 'name occupation profileImageUrl')
-      .populate('comments.user', 'name')
+      .populate('comments.user', 'name profileImageUrl')  
       .sort({ createdAt: -1 });
 
     // Companions check: is viewer a mutual follower of author?
@@ -435,43 +412,52 @@ exports.getPosts = async (req, res) => {
     if (tab === 'following') {
       const currentUser = await User.findById(userId).select('following');
       if (!currentUser) return res.status(404).json({ error: 'User not found' });
-      
-      query = { author: { $in: currentUser.following } };
+
+      const posts = await Post.find({
+        author: { $in: currentUser.following },
+        visibility: { $in: ['public', 'companions'] },
+      })
+        .populate('author', 'name occupation profileImageUrl')  // ✅ ADD
+        .populate('comments.user', 'name profileImageUrl')       // ✅ ADD
+        .sort({ createdAt: -1 })
+        .limit(50);
+
+      return res.status(200).json(posts);
     }
 
     // 2. Trending Tab: Sort by most likes + comments + shares + views
-    if (tab === 'trending') {
-      // We use an aggregation pipeline to calculate total engagement
+     if (tab === 'trending') {
       const posts = await Post.aggregate([
+        { $match: { visibility: 'public' } },
         {
           $addFields: {
             engagementScore: {
               $add: [
-                { $size: { $ifNull: ["$likes", []] } },
-                { $size: { $ifNull: ["$comments", []] } },
-                { $ifNull: ["$shares", 0] },
-                { $ifNull: ["$views", 0] }
-              ]
-            }
-          }
+                { $size: { $ifNull: ['$likes', []] } },
+                { $size: { $ifNull: ['$comments', []] } },
+                { $ifNull: ['$shares', 0] },
+                { $ifNull: ['$views', 0] },
+              ],
+            },
+          },
         },
-        { $sort: { engagementScore: -1, createdAt: -1 } }, // Sort by score first, then newest
-        { $limit: 50 }
+        { $sort: { engagementScore: -1, createdAt: -1 } },
+        { $limit: 50 },
       ]);
 
-      // Populate author and comments for the aggregated results
       const populatedPosts = await Post.populate(posts, [
-        { path: 'author', select: 'name occupation' },
-        { path: 'comments.user', select: 'name' }
+        { path: 'author', select: 'name occupation profileImageUrl' },  // ✅
+        { path: 'comments.user', select: 'name profileImageUrl' },      // ✅
       ]);
 
       return res.status(200).json(populatedPosts);
     }
 
+
     // 3. For You Tab (Default): Show all posts sorted by newest
-    const posts = await Post.find(query)
-      .populate('author', 'name occupation')
-      .populate('comments.user', 'name')
+    const posts = await Post.find({ visibility: 'public' })
+      .populate('author', 'name occupation profileImageUrl')  // ✅ ADD THIS
+      .populate('comments.user', 'name profileImageUrl')      // ✅ ADD THIS (single call!)
       .sort({ createdAt: -1 })
       .limit(50);
 
@@ -637,6 +623,7 @@ exports.getAllJobs = async (req, res) => {
         path: 'business',
         select: 'brandName legalName logoUrl status'
       })
+      .populate('comments.user', 'name profileImageUrl') 
       .sort({ createdAt: -1 });
 
     res.status(200).json(jobs);
@@ -650,7 +637,7 @@ exports.getJobDetails = async (req, res) => {
   try {
     const job = await Job.findById(req.params.id)
       .populate('business', 'brandName legalName logoUrl description website fullAddress companyEmail contactNumber status')
-      .populate('comments.user', 'name');
+      .populate('comments.user', 'name profileImageUrl'); 
 
     if (!job) return res.status(404).json({ error: 'Job not found' });
 
@@ -723,7 +710,7 @@ exports.addJobComment = async (req, res) => {
     await job.save();
 
     // Populate the new comment to send back
-    const populatedJob = await Job.findById(job._id).populate('comments.user', 'name');
+    const populatedJob = await Job.findById(job._id).populate('comments.user', 'name profileImageUrl');
     const addedComment = populatedJob.comments[populatedJob.comments.length - 1];
 
     res.status(201).json({ comment: addedComment, commentsCount: job.comments.length });
@@ -776,7 +763,7 @@ exports.createStory = async (req, res) => {
 exports.getStories = async (req, res) => {
   try {
     const stories = await Story.find()
-      .populate('author', 'name')
+      .populate('author', 'name profileImageUrl')   
       .sort({ createdAt: -1 });
     res.status(200).json(stories);
   } catch (err) {
@@ -899,8 +886,8 @@ exports.uploadBusinessDoc = async (req, res) => {
 exports.getNetwork = async (req, res) => {
   try {
     const currentUser = await User.findById(req.userId)
-      .populate('followers', 'name occupation')
-      .populate('following', 'name occupation');
+      .populate('followers', 'name occupation profileImageUrl')  // ← ADD
+      .populate('following', 'name occupation profileImageUrl'); // ← ADD
 
     if (!currentUser) return res.status(404).json({ error: 'User not found' });
 
@@ -948,15 +935,14 @@ exports.getMyApplications = async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    // Filter out applications whose job was deleted
     const valid = applications.filter((a) => a.job);
-
     res.status(200).json(valid);
   } catch (err) {
     console.error('getMyApplications error:', err);
     res.status(500).json({ error: err.message });
   }
 };
+
 exports.getMyApplications = async (req, res) => {
   try {
     const apps = await Application.find({ applicant: req.userId })
@@ -966,18 +952,19 @@ exports.getMyApplications = async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 };
 
-exports.getMySavedPosts = async (req, res) => {
-  try {
-    const posts = await Post.find({ saves: req.userId })
-      .populate('author', 'name profileImageUrl').sort({ createdAt: -1 }).lean();
-    res.json(posts);
-  } catch (e) { res.status(500).json({ error: e.message }); }
-};
+// exports.getMySavedPosts = async (req, res) => {
+//   try {
+//     const posts = await Post.find({ saves: req.userId })
+//       .populate('author', 'name profileImageUrl').sort({ createdAt: -1 }).lean();
+//     res.json(posts);
+//   } catch (e) { res.status(500).json({ error: e.message }); }
+// };
 // --- GET MY SAVED POSTS (posts I bookmarked) ---
 exports.getMySavedPosts = async (req, res) => {
   try {
     const posts = await Post.find({ saves: req.userId })
       .populate('author', 'name occupation profileImageUrl')
+      .populate('comments.user', 'name profileImageUrl')
       .populate('comments.user', 'name')
       .sort({ createdAt: -1 })
       .lean();
