@@ -3,6 +3,8 @@ const jwt = require('jsonwebtoken');
 const nodemailer = require('nodemailer');
 const { randomInt } = require('crypto');
 const User = require('../models/User');
+const OTP = require('../models/OTP');
+const OTP_TTL_MS = 10 * 60 * 1000;
 
 // ==========================================
 // HELPER: GENERATE UNIQUE REFERRAL CODE
@@ -45,11 +47,33 @@ const transporter = nodemailer.createTransport({
 // ==========================================
 exports.requestOTP = async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = typeof req.body?.email === 'string'
+      ? req.body.email.trim().toLowerCase()
+      : '';
+    const mobile = typeof req.body?.mobile === 'string'
+      ? req.body.mobile.trim()
+      : '';
     if (!email) return res.status(400).json({ error: 'Email is required' });
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    
+    const existingEmail = await User.findOne({ email });
+    if (existingEmail) return res.status(409).json({ error: 'Email already registered' });
+    if (mobile) {
+      const existingMobile = await User.findOne({ mobile });
+      if (existingMobile) {
+        return res.status(409).json({ error: 'Mobile number already registered' });
+      }
+    }
+
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      if (process.env.NODE_ENV === 'production') {
+        return res.status(503).json({ error: 'Email verification is temporarily unavailable' });
+      }
+    }
+
+    const otp = randomInt(100000, 1000000).toString();
+    await OTP.deleteMany({ email });
+    await OTP.create({ email, otp });
+
     if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
       console.log(`[TEST MODE] OTP for ${email}: ${otp}`);
       return res.status(200).json({ success: true, message: 'OTP logged to console (No email credentials set)' });
@@ -278,9 +302,36 @@ exports.requestOTP = async (req, res) => {
     res.status(200).json({ success: true, message: 'OTP sent successfully' });
   } catch (err) {
     console.error('❌ Email error:', err.message);
-    const fallbackOtp = Math.floor(100000 + Math.random() * 900000).toString();
-    console.log(`[FALLBACK OTP] Use this to test: ${fallbackOtp}`);
-    res.status(200).json({ success: true, message: 'Email failed, check backend console for OTP' });
+    res.status(500).json({ error: 'Failed to send OTP' });
+  }
+};
+
+exports.verifyOTP = async (req, res) => {
+  try {
+    const email = typeof req.body?.email === 'string'
+      ? req.body.email.trim().toLowerCase()
+      : '';
+    const otp = typeof req.body?.otp === 'string'
+      ? req.body.otp.trim()
+      : '';
+
+    if (!email || !/^\d{6}$/.test(otp)) {
+      return res.status(400).json({ error: 'Email and a valid 6-digit OTP are required' });
+    }
+
+    const validOTP = await OTP.findOne({
+      email,
+      otp,
+      createdAt: { $gt: new Date(Date.now() - OTP_TTL_MS) },
+    });
+    if (!validOTP) {
+      return res.status(400).json({ error: 'Invalid or expired OTP' });
+    }
+
+    return res.status(200).json({ success: true, message: 'OTP verified successfully' });
+  } catch (err) {
+    console.error('❌ OTP verification error:', err.message);
+    return res.status(500).json({ error: 'Server error during OTP verification' });
   }
 };
 
@@ -290,18 +341,37 @@ exports.requestOTP = async (req, res) => {
 exports.signup = async (req, res) => {
   try {
     const {
-      name, email, password, 
+      name, email, password, mobile, otp,
       gender, dob, address, 
       education, occupation, skills, company, website, 
       referralCode, // This is the code the NEW user typed
     } = req.body || {};
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const normalizedMobile = typeof mobile === 'string' ? mobile.trim() : '';
+    const normalizedOTP = typeof otp === 'string' ? otp.trim() : '';
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ error: 'Name, email, and password are required' });
+    if (
+      typeof name !== 'string' || !name.trim() ||
+      !normalizedEmail ||
+      typeof password !== 'string' || !password ||
+      !normalizedMobile
+    ) {
+      return res.status(400).json({ error: 'Name, email, password, and mobile are required' });
     }
 
-    const existing = await User.findOne({ email: email.toLowerCase() });
-    if (existing) return res.status(409).json({ error: 'Email already registered' });
+    const existingEmail = await User.findOne({ email: normalizedEmail });
+    if (existingEmail) return res.status(409).json({ error: 'Email already registered' });
+    const existingMobile = await User.findOne({ mobile: normalizedMobile });
+    if (existingMobile) return res.status(409).json({ error: 'Mobile number already registered' });
+
+    const validOTP = await OTP.findOne({
+      email: normalizedEmail,
+      otp: normalizedOTP,
+      createdAt: { $gt: new Date(Date.now() - OTP_TTL_MS) },
+    });
+    if (!/^\d{6}$/.test(normalizedOTP) || !validOTP) {
+      return res.status(400).json({ error: 'Email not verified. Please verify a valid OTP.' });
+    }
 
     const hashed = await bcrypt.hash(password, 10);
     
@@ -310,9 +380,10 @@ exports.signup = async (req, res) => {
     
     // 2. Create User in MongoDB (New user starts with 0 coins)
     const user = await User.create({ 
-      name, 
-      email: email.toLowerCase(), 
+      name: name.trim(),
+      email: normalizedEmail,
       password: hashed,
+      mobile: normalizedMobile,
       gender: gender || undefined, 
       dob: dob || undefined, 
       address: address || undefined,
@@ -325,6 +396,7 @@ exports.signup = async (req, res) => {
       isVerified: true,
       coins: 0 // New user gets NO coins
     });
+    await OTP.deleteMany({ email: normalizedEmail });
 
     // ==========================================
     // 3. REFERRAL REWARD LOGIC (Only referrer gets coins)
@@ -363,6 +435,7 @@ exports.signup = async (req, res) => {
         id: user._id, 
         name: user.name, 
         email: user.email,
+        mobile: user.mobile,
         gender: user.gender,
         dob: user.dob,
         address: user.address,

@@ -20,7 +20,12 @@ const userSchema = new mongoose.Schema(
     coins: { type: Number, default: 0 },
 
     // --- NEW FIELDS ---
-    mobile: { type: String, trim: true },
+    mobile: { 
+  type: String, 
+  required: true, 
+  unique: true, 
+  trim: true 
+},
     profileImageUrl: { type: String },
     linkedinUrl: { type: String },
     githubUrl: { type: String },

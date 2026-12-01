@@ -111,6 +111,8 @@ export default function Signup() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [isOtpVerified, setIsOtpVerified] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -123,6 +125,7 @@ export default function Signup() {
     name: '',
     email: '',
     password: '',
+    mobile: '',
 
     // Personal Information
     gender: '',
@@ -157,7 +160,9 @@ export default function Signup() {
     setFormData((prev) => ({
       ...prev,
       [name]: value,
+      ...(name === 'email' ? { otp: '' } : {}),
     }));
+    if (name === 'email') setIsOtpVerified(false);
   };
 
   // ================= NAVIGATION =================
@@ -182,9 +187,10 @@ export default function Signup() {
     if (
       !formData.name.trim() ||
       !formData.email.trim() ||
-      !formData.password
+      !formData.password ||
+      !formData.mobile.trim()
     ) {
-      setError('Please fill all basic fields.');
+      setError('Please fill all basic fields, including your mobile number.');
       return false;
     }
 
@@ -249,14 +255,32 @@ export default function Signup() {
 
   // ================= NEXT BUTTON =================
 
-  const handleNextClick = () => {
+  const handleNextClick = async () => {
     if (step === 1 && !validateStep1()) return;
 
     if (step === 2 && !validateStep2()) return;
 
-    if (step === 4 && !/^\d{6}$/.test(formData.otp)) {
-      setError('Please enter a valid 6-digit OTP.');
-      return;
+    if (step === 4) {
+      if (!/^\d{6}$/.test(formData.otp)) {
+        setError('Please enter a valid 6-digit OTP.');
+        return;
+      }
+
+      if (!isOtpVerified) {
+        setIsVerifyingOtp(true);
+        setError('');
+        setSuccessMsg('');
+        try {
+          await api.verifyOTP(formData.email, formData.otp);
+          setIsOtpVerified(true);
+          nextStep();
+        } catch (err) {
+          setError(err.message || 'Invalid or expired OTP');
+        } finally {
+          setIsVerifyingOtp(false);
+        }
+        return;
+      }
     }
 
     nextStep();
@@ -265,8 +289,8 @@ export default function Signup() {
   // ================= SEND OTP =================
 
   const handleSendOtp = async () => {
-    if (!formData.email.trim()) {
-      setError('Email is missing. Go back to step 1.');
+    if (!formData.email.trim() || !formData.mobile.trim()) {
+      setError('Email or mobile number is missing. Go back to step 1.');
       return;
     }
 
@@ -275,10 +299,12 @@ export default function Signup() {
     setSuccessMsg('');
 
     try {
-      await api.requestOTP(formData.email);
+      await api.requestOTP(formData.email, formData.mobile);
+      setIsOtpVerified(false);
+      setFormData((prev) => ({ ...prev, otp: '' }));
 
       setSuccessMsg(
-        `OTP sent successfully to ${formData.email}. Check your inbox!`
+        `OTP sent successfully to ${formData.email.trim()}. Check your inbox!`
       );
     } catch (err) {
       setError(err.message || 'Failed to send OTP');
@@ -313,6 +339,8 @@ export default function Signup() {
         name: formData.name.trim(),
         email: formData.email.trim(),
         password: formData.password,
+        mobile: formData.mobile.trim(),
+        otp: formData.otp,
 
         // Personal Information
         gender: formData.gender,
@@ -517,6 +545,16 @@ export default function Signup() {
                         value={formData.email}
                         onChange={handleChange}
                         autoComplete="email"
+                        className={inputClass}
+                      />
+
+                      <input
+                        name="mobile"
+                        type="tel"
+                        placeholder="Mobile Number"
+                        value={formData.mobile}
+                        onChange={handleChange}
+                        autoComplete="tel"
                         className={inputClass}
                       />
 
@@ -892,9 +930,16 @@ export default function Signup() {
                             ...prev,
                             otp: value,
                           }));
+                          setIsOtpVerified(false);
                         }}
                         className={`${inputClass} text-center tracking-[0.5em] font-bold text-lg`}
                       />
+
+                      {isOtpVerified && (
+                        <p className="flex items-center gap-1 text-xs font-bold text-green-400">
+                          <CheckCircle2 size={14} /> Email verified
+                        </p>
+                      )}
 
                     </div>
                   )}
@@ -975,9 +1020,14 @@ export default function Signup() {
                 <button
                   type="button"
                   onClick={handleNextClick}
-                  className="flex-1 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-[#00A3FF] text-white font-bold shadow-lg hover:opacity-90 transition flex items-center justify-center gap-2"
+                  disabled={isVerifyingOtp}
+                  className="flex-1 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-[#00A3FF] text-white font-bold shadow-lg hover:opacity-90 transition disabled:opacity-50 flex items-center justify-center gap-2"
                 >
-                  Next Step
+                  {isVerifyingOtp
+                    ? 'Verifying...'
+                    : step === 4 && !isOtpVerified
+                      ? 'Verify & Continue'
+                      : 'Next Step'}
                   <ArrowRight size={16} />
                 </button>
 

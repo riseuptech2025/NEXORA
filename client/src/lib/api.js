@@ -17,7 +17,8 @@ async function request(path, { method = 'GET', body, token } = {}) {
 }
 
 export const api = {
-  requestOTP: (email) => request('/api/auth/request-otp', { method: 'POST', body: { email } }),
+  requestOTP: (email, mobile) => request('/api/auth/request-otp', { method: 'POST', body: { email, mobile } }),
+  verifyOTP: (email, otp) => request('/api/auth/verify-otp', { method: 'POST', body: { email, otp } }),
   signup: (payload) => request('/api/auth/signup', { method: 'POST', body: payload }),
   login: (payload) => request('/api/auth/login', { method: 'POST', body: payload }),
   searchUsers: (query) => request(`/api/auth/search?q=${query}`),
