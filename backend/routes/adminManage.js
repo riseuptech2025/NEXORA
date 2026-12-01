@@ -5,6 +5,7 @@ const { requireAdmin, requireSuperAdmin } = require('../middleware/adminAuth');
 const User = require('../models/User');
 const Business = require('../models/Business');
 const Post = require('../models/Post');
+const Feedback = require('../models/Feedback');
 const { listFeedback, updateFeedbackStatus } = require('../controllers/feedbackAdminController');
 
 /* ============================================================
@@ -14,15 +15,198 @@ const { listFeedback, updateFeedbackStatus } = require('../controllers/feedbackA
 
 router.get('/stats', requireAdmin, async (req, res) => {
   try {
-    const totalUsers = await User.countDocuments({ isAdmin: false });
-    const totalBusinesses = await Business.countDocuments();
-    const pendingBusinesses = await Business.countDocuments({ status: 'Pending' });
-    const totalPosts = await Post.countDocuments();
-    res.json({ totalUsers, totalBusinesses, pendingBusinesses, totalPosts });
+    const regularUserFilter = { isAdmin: { $ne: true } };
+    const [
+      totalUsers,
+      totalBusinesses,
+      pendingBusinesses,
+      verifiedBusinesses,
+      totalPosts,
+      totalFeedback,
+      newFeedback,
+      blockedUsers
+    ] = await Promise.all([
+      User.countDocuments(regularUserFilter),
+      Business.countDocuments(),
+      Business.countDocuments({ status: 'Pending' }),
+      Business.countDocuments({ status: 'Verified' }),
+      Post.countDocuments(),
+      Feedback.countDocuments(),
+      Feedback.countDocuments({ status: 'New' }),
+      User.countDocuments({ ...regularUserFilter, isBlocked: true })
+    ]);
+
+    const profileFields = [
+      'name',
+      'email',
+      'address',
+      'education',
+      'occupation',
+      'skills',
+      'company',
+      'website',
+      'gender',
+      'dob',
+    ];
+    const usersForCompletion = await User.find(regularUserFilter)
+      .select(profileFields.join(' '))
+      .lean();
+    const totalCompletion = usersForCompletion.reduce((total, user) => {
+      const completedFields = profileFields.filter((field) => {
+        const value = user[field];
+        return Array.isArray(value)
+          ? value.length > 0
+          : value != null && String(value).trim() !== '';
+      }).length;
+
+      return total + (completedFields / profileFields.length) * 100;
+    }, 0);
+    const avgProfileCompletion = totalUsers
+      ? Math.round(totalCompletion / totalUsers)
+      : 0;
+
+    const ratingStats = await Feedback.aggregate([
+      { $match: { rating: { $ne: null } } },
+      {
+        $group: {
+          _id: null,
+          avgRating: { $avg: '$rating' },
+          totalRatings: { $sum: 1 },
+        },
+      },
+    ]);
+    const avgRating = ratingStats.length
+      ? Number(ratingStats[0].avgRating.toFixed(1))
+      : 0;
+    const totalRatings = ratingStats[0]?.totalRatings || 0;
+
+    const today = new Date();
+    const growthStartDate = new Date(Date.UTC(
+      today.getUTCFullYear(),
+      today.getUTCMonth(),
+      today.getUTCDate() - 29
+    ));
+    const userGrowthRaw = await User.aggregate([
+      {
+        $match: {
+          ...regularUserFilter,
+          createdAt: { $gte: growthStartDate },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: '%Y-%m-%d',
+              date: '$createdAt',
+              timezone: 'UTC',
+            },
+          },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+    const previousPeriodStartDate = new Date(growthStartDate);
+    previousPeriodStartDate.setUTCDate(previousPeriodStartDate.getUTCDate() - 30);
+    const previousPeriodUsers = await User.countDocuments({
+      ...regularUserFilter,
+      createdAt: {
+        $gte: previousPeriodStartDate,
+        $lt: growthStartDate,
+      },
+    });
+    const periodNewUsers = userGrowthRaw.reduce((total, day) => total + day.count, 0);
+    let runningTotal = totalUsers - periodNewUsers;
+    const growthData = Array.from({ length: 30 }, (_, index) => {
+      const date = new Date(growthStartDate);
+      date.setUTCDate(date.getUTCDate() + index);
+      const dateStr = date.toISOString().slice(0, 10);
+      const found = userGrowthRaw.find((day) => day._id === dateStr);
+      const daily = found ? found.count : 0;
+      runningTotal += daily;
+
+      return {
+        date: dateStr,
+        label: date.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC',
+        }),
+        daily,
+        cumulative: runningTotal,
+      };
+    });
+    const growthRate = previousPeriodUsers
+      ? Number((((periodNewUsers - previousPeriodUsers) / previousPeriodUsers) * 100).toFixed(1))
+      : null;
+    const growthDirection = periodNewUsers > previousPeriodUsers
+      ? 'up'
+      : periodNewUsers < previousPeriodUsers
+        ? 'down'
+        : 'stable';
+
+    // Fetch Recent Data for the dashboard
+    const recentUsers = await User.find(regularUserFilter)
+      .select('name email createdAt profileImageUrl')
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean();
+
+      const recentBusinesses = await Business.find()
+      .select('brandName legalName status applicationId createdAt logoUrl')
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean();
+
+      const recentFeedback = await Feedback.find()
+      .populate('user', 'name email')
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean();
+
+      // Engagement aggregations for posts
+    const postStats = await Post.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalLikes: { $sum: { $size: { $ifNull: ["$likes", []] } } },
+          totalComments: { $sum: { $size: { $ifNull: ["$comments", []] } } },
+          totalShares: { $sum: { $ifNull: ["$shares", 0] } }
+        }
+      }
+    ]);
+
+    const engagement = postStats[0] || { totalLikes: 0, totalComments: 0, totalShares: 0 };
+
+    res.json({
+      totalUsers,
+      totalBusinesses,
+      pendingBusinesses,
+      verifiedBusinesses,
+      totalPosts,
+      totalFeedback,
+      newFeedback,
+      blockedUsers,
+      avgProfileCompletion,
+      avgRating,
+      totalRatings,
+      userGrowth: growthData,
+      growthRate,
+      growthDirection,
+      totalLikes: engagement.totalLikes,
+      totalComments: engagement.totalComments,
+      totalShares: engagement.totalShares,
+      recentUsers,
+      recentBusinesses,
+      recentFeedback
+    });
   } catch (err) {
-    res.status(500).json({ error: 'Server error' });
+    console.error('Stats error:', err);
+    res.status(500).json({ error: err.message });
   }
 });
+
 
 router.get('/users', requireAdmin, async (req, res) => {
   try {
@@ -277,3 +461,4 @@ router.delete('/admins/:id', ...requireSuperAdmin, async (req, res) => {
 });
 
 module.exports = router;
+

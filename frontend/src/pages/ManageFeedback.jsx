@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react';
-import { MessageSquare, Bug, Lightbulb, Star, Loader2, RefreshCw } from 'lucide-react';
+import {
+  MessageSquare, Bug, Lightbulb, Star, Loader2, RefreshCw,
+  Search, Filter, AlertCircle, CheckCircle2, User, Calendar, X
+} from 'lucide-react';
 import API from '../lib/api';
 
 const TYPE_META = {
-  bug:     { label: 'Bug',      icon: Bug,          color: 'bg-red-50 text-red-700' },
-  feature: { label: 'Feature',  icon: Lightbulb,    color: 'bg-amber-50 text-amber-700' },
-  review:  { label: 'Review',   icon: Star,         color: 'bg-purple-50 text-purple-700' },
-  general: { label: 'General',  icon: MessageSquare,color: 'bg-blue-50 text-blue-700' },
+  bug:     { label: 'Bug',      icon: Bug,          color: 'text-red-600', bg: 'bg-red-100' },
+  feature: { label: 'Feature',  icon: Lightbulb,    color: 'text-amber-600', bg: 'bg-amber-100' },
+  review:  { label: 'Review',   icon: Star,         color: 'text-purple-600', bg: 'bg-purple-100' },
+  general: { label: 'General',  icon: MessageSquare,color: 'text-blue-600', bg: 'bg-blue-100' },
 };
 
 const STATUSES = ['New', 'Under Review', 'In Progress', 'Fixed', 'Rejected'];
-
-const STATUS_STYLES = {
-  'New':           'bg-blue-50 text-blue-700',
-  'Under Review':  'bg-amber-50 text-amber-700',
-  'In Progress':   'bg-purple-50 text-purple-700',
-  'Fixed':         'bg-green-50 text-green-700',
-  'Rejected':      'bg-red-50 text-red-700',
+const PRIORITY_COLORS = {
+  low: 'bg-gray-100 text-gray-600',
+  medium: 'bg-blue-50 text-blue-600',
+  high: 'bg-orange-50 text-orange-600',
+  critical: 'bg-red-50 text-red-600',
 };
 
 export default function ManageFeedback() {
@@ -25,6 +26,10 @@ export default function ManageFeedback() {
   const [error, setError] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterType, setFilterType] = useState('');
+  const [search, setSearch] = useState('');
+  
+  // For the detail side-panel
+  const [selectedItem, setSelectedItem] = useState(null);
 
   const load = () => {
     setLoading(true);
@@ -33,7 +38,8 @@ export default function ManageFeedback() {
     if (filterStatus) qs.set('status', filterStatus);
     if (filterType) qs.set('type', filterType);
     const query = qs.toString();
-API.get(`/manage/feedback${query ? `?${query}` : ''}`)
+    
+    API.get(`/manage/feedback${query ? `?${query}` : ''}`)
       .then((res) => setItems(res.data))
       .catch((err) => setError(err.response?.data?.error || 'Failed to load feedback'))
       .finally(() => setLoading(false));
@@ -44,94 +50,197 @@ API.get(`/manage/feedback${query ? `?${query}` : ''}`)
   const updateStatus = async (id, status) => {
     try {
       await API.put(`/manage/feedback/${id}/status`, { status });
-      load();
+      // Update local state instantly
+      setItems(items.map(i => i._id === id ? { ...i, status } : i));
+      if (selectedItem?._id === id) setSelectedItem({ ...selectedItem, status });
     } catch (err) {
       alert(err.response?.data?.error || 'Failed to update');
     }
   };
 
+  // Filter local search
+  const filteredItems = items.filter(i => 
+    i.title.toLowerCase().includes(search.toLowerCase()) || 
+    i.user?.name?.toLowerCase().includes(search.toLowerCase())
+  );
+
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
+    <div className="h-[calc(100vh-80px)] flex flex-col">
+      {/* Header & Filters */}
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-3 shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <MessageSquare className="text-[#00A3FF]" /> Feedback
+            <MessageSquare className="text-[#00A3FF]" /> Feedback Inbox
           </h1>
-          <p className="text-sm text-gray-500 mt-1">Review user-submitted feedback.</p>
+          <p className="text-sm text-gray-500 mt-1">Manage and respond to user feedback.</p>
         </div>
-        <div className="flex gap-2 flex-wrap">
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="px-3 py-2 rounded-xl border border-gray-200 text-sm">
-            <option value="">All statuses</option>
+        
+        <div className="flex items-center gap-2 flex-wrap bg-white p-2 rounded-xl border border-gray-200 shadow-sm">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
+            <input 
+              type="text" placeholder="Search..." value={search} onChange={(e) => setSearch(e.target.value)}
+              className="pl-8 pr-3 py-1.5 rounded-lg text-xs bg-gray-50 border-none focus:ring-2 focus:ring-[#00A3FF] outline-none w-40" 
+            />
+          </div>
+          <div className="h-6 w-px bg-gray-200" />
+          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="text-xs bg-transparent font-bold text-gray-600 outline-none cursor-pointer">
+            <option value="">All Status</option>
             {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
-          <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="px-3 py-2 rounded-xl border border-gray-200 text-sm">
-            <option value="">All types</option>
+          <div className="h-6 w-px bg-gray-200" />
+          <select value={filterType} onChange={(e) => setFilterType(e.target.value)} className="text-xs bg-transparent font-bold text-gray-600 outline-none cursor-pointer">
+            <option value="">All Types</option>
             <option value="bug">Bug</option>
             <option value="feature">Feature</option>
             <option value="review">Review</option>
             <option value="general">General</option>
           </select>
-          <button onClick={load} className="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-sm font-bold flex items-center gap-1.5">
-            <RefreshCw size={14} /> Refresh
-          </button>
+          <div className="h-6 w-px bg-gray-200" />
+          <button onClick={load} className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500"><RefreshCw size={14} /></button>
         </div>
       </div>
 
-      {error && <div className="bg-red-50 border border-red-100 text-red-600 p-3 rounded-xl mb-4 text-sm">{error}</div>}
+      {error && <div className="bg-red-50 border border-red-100 text-red-600 p-3 rounded-xl mb-4 text-sm shrink-0">{error}</div>}
 
-      {loading ? (
-        <div className="flex justify-center py-16"><Loader2 className="animate-spin text-[#00A3FF]" size={28} /></div>
-      ) : items.length === 0 ? (
-        <div className="bg-white p-12 text-center text-gray-400 rounded-2xl border border-gray-100">No feedback yet.</div>
-      ) : (
-        <div className="space-y-3">
-          {items.map((f) => {
-            const meta = TYPE_META[f.type] || TYPE_META.general;
-            const Icon = meta.icon;
-            return (
-              <div key={f._id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
-                <div className="flex items-start justify-between gap-3 flex-wrap">
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className={`w-10 h-10 rounded-xl ${meta.color} flex items-center justify-center shrink-0`}>
-                      <Icon size={18} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm font-bold text-gray-900 truncate">{f.title}</h3>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.color}`}>{meta.label}</span>
-                        {f.rating && (
-                          <span className="flex items-center gap-0.5 text-amber-500 text-xs font-bold">
-                            {f.rating}<Star size={12} className="fill-amber-400" />
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-gray-500 mt-1 line-clamp-3">{f.description}</p>
-                      <div className="flex items-center gap-3 mt-2 text-[10px] text-gray-400 flex-wrap">
-                        <span>{f.user?.name || 'User'} · {f.user?.email}</span>
-                        <span>{new Date(f.createdAt).toLocaleString()}</span>
-                        <span className="font-bold text-gray-600">Priority: {f.priority}</span>
-                        {f.attachmentUrl && (
-                          <a href={f.attachmentUrl} target="_blank" rel="noreferrer" className="text-[#00A3FF] font-bold hover:underline">View attachment</a>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${STATUS_STYLES[f.status]}`}>{f.status}</span>
-                    <select
-                      value={f.status}
-                      onChange={(e) => updateStatus(f._id, e.target.value)}
-                      className="text-xs border border-gray-200 rounded-lg px-2 py-1"
+      {/* Main Split Layout */}
+      <div className="flex-1 flex gap-4 min-h-0">
+        
+        {/* LEFT: List */}
+        <div className={`flex-1 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col ${selectedItem ? 'hidden lg:flex' : 'flex'}`}>
+          <div className="overflow-y-auto flex-1 p-2">
+            {loading ? (
+              <div className="flex justify-center py-10"><Loader2 className="animate-spin text-[#00A3FF]" size={24} /></div>
+            ) : filteredItems.length === 0 ? (
+              <div className="text-center py-20 text-gray-400 text-sm italic">No feedback found.</div>
+            ) : (
+              <div className="space-y-1">
+                {filteredItems.map((f) => {
+                  const meta = TYPE_META[f.type] || TYPE_META.general;
+                  const Icon = meta.icon;
+                  const isActive = selectedItem?._id === f._id;
+                  return (
+                    <button
+                      key={f._id} onClick={() => setSelectedItem(f)}
+                      className={`w-full text-left p-3 rounded-xl flex items-start gap-3 transition ${isActive ? 'bg-blue-50 border border-blue-100' : 'hover:bg-gray-50 border border-transparent'}`}
                     >
-                      {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-                    </select>
+                      <div className={`w-8 h-8 rounded-lg ${meta.bg} ${meta.color} flex items-center justify-center shrink-0 mt-0.5`}>
+                        <Icon size={14} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className={`text-sm font-bold truncate ${isActive ? 'text-[#00A3FF]' : 'text-gray-900'}`}>{f.title}</p>
+                          <span className="text-[10px] text-gray-400 shrink-0">{new Date(f.createdAt).toLocaleDateString()}</span>
+                        </div>
+                        <p className="text-xs text-gray-500 truncate mt-0.5">{f.description}</p>
+                        <div className="flex items-center gap-2 mt-1.5">
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${PRIORITY_COLORS[f.priority]}`}>{f.priority}</span>
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
+                            f.status === 'Fixed' ? 'bg-green-100 text-green-700' : 
+                            f.status === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'
+                          }`}>{f.status}</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT: Detail Panel */}
+        {selectedItem ? (
+          <div className="w-full lg:w-[450px] bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col shrink-0 overflow-hidden">
+            {/* Header */}
+            <div className="p-5 border-b border-gray-100 flex items-start justify-between bg-gray-50/50">
+              <div>
+                <span className={`inline-block px-2 py-1 rounded-md text-[10px] font-bold uppercase mb-2 ${TYPE_META[selectedItem.type]?.bg} ${TYPE_META[selectedItem.type]?.color}`}>
+                  {TYPE_META[selectedItem.type]?.label}
+                </span>
+                <h2 className="text-lg font-bold text-gray-900 leading-tight">{selectedItem.title}</h2>
+              </div>
+              <button onClick={() => setSelectedItem(null)} className="p-1.5 bg-white border border-gray-200 rounded-lg hover:bg-gray-100 text-gray-500 shrink-0">
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Scrollable Content */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-6">
+              
+              {/* Meta */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                  <p className="text-[10px] font-bold text-gray-400 uppercase">Submitted By</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <User size={14} className="text-gray-400" />
+                    <span className="text-xs font-bold text-gray-800 truncate">{selectedItem.user?.name || 'Unknown'}</span>
+                  </div>
+                </div>
+                <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                  <p className="text-[10px] font-bold text-gray-400 uppercase">Date</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <Calendar size={14} className="text-gray-400" />
+                    <span className="text-xs font-bold text-gray-800">{new Date(selectedItem.createdAt).toLocaleDateString()}</span>
                   </div>
                 </div>
               </div>
-            );
-          })}
-        </div>
-      )}
+
+              {/* Rating (if review) */}
+              {selectedItem.type === 'review' && selectedItem.rating && (
+                <div className="bg-amber-50 border border-amber-100 p-4 rounded-xl text-center">
+                  <p className="text-xs font-bold text-amber-800 mb-1">User Rating</p>
+                  <div className="flex justify-center gap-1">
+                    {[1,2,3,4,5].map(s => <Star key={s} size={20} className={s <= selectedItem.rating ? 'fill-amber-400 text-amber-400' : 'text-amber-200'} />)}
+                  </div>
+                </div>
+              )}
+
+              {/* Description */}
+              <div>
+                <p className="text-[10px] font-bold text-gray-400 uppercase mb-2">Description</p>
+                <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap bg-gray-50 p-4 rounded-xl">{selectedItem.description}</p>
+              </div>
+
+              {/* Attachment */}
+              {selectedItem.attachmentUrl && (
+                <div>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase mb-2">Attachment</p>
+                  <a href={selectedItem.attachmentUrl} target="_blank" rel="noreferrer" className="block rounded-xl overflow-hidden border border-gray-200">
+                    <img src={selectedItem.attachmentUrl} alt="Attachment" className="w-full h-40 object-cover hover:opacity-90 transition" />
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* Action Footer */}
+            <div className="p-4 border-t border-gray-100 bg-white">
+              <p className="text-[10px] font-bold text-gray-400 uppercase mb-2">Update Status</p>
+              <div className="flex flex-wrap gap-2">
+                {STATUSES.map(s => (
+                  <button
+                    key={s} onClick={() => updateStatus(selectedItem._id, s)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
+                      selectedItem.status === s 
+                        ? 'bg-[#00A3FF] text-white border-[#00A3FF] shadow-md' 
+                        : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    {s === 'Fixed' ? <span className="flex items-center gap-1"><CheckCircle2 size={12}/> Fixed</span> : s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Empty State for Right Panel */
+          <div className="hidden lg:flex w-[450px] bg-white rounded-2xl border border-gray-100 shadow-sm flex-col items-center justify-center text-gray-400 shrink-0">
+            <MessageSquare size={48} className="mb-4 text-gray-200" />
+            <p className="text-sm font-bold">Select feedback to view details</p>
+            <p className="text-xs mt-1">Click any item on the left to manage it.</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
