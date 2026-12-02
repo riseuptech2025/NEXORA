@@ -122,7 +122,8 @@ export default function Signup() {
 
   const [formData, setFormData] = useState({
     // Basic Information
-    name: '',
+    firstName: '',
+    lastName: '',
     email: '',
     password: '',
     mobile: '',
@@ -162,6 +163,7 @@ export default function Signup() {
       [name]: value,
       ...(name === 'email' ? { otp: '' } : {}),
     }));
+    if (name === 'firstName' || name === 'lastName') setError('');
     if (name === 'email') setIsOtpVerified(false);
   };
 
@@ -184,8 +186,17 @@ export default function Signup() {
   // ================= STEP 1 VALIDATION =================
 
   const validateStep1 = () => {
+    const invalidNames = [];
+    if (formData.firstName.trim().length < 3) invalidNames.push('first name');
+    if (formData.lastName.trim().length < 3) invalidNames.push('last name');
+
+    if (invalidNames.length) {
+      const names = invalidNames.join(' and ');
+      setError(`Please enter a valid ${names}.`);
+      return false;
+    }
+
     if (
-      !formData.name.trim() ||
       !formData.email.trim() ||
       !formData.password ||
       !formData.mobile.trim()
@@ -336,7 +347,8 @@ export default function Signup() {
 
     try {
       const formattedData = {
-        name: formData.name.trim(),
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
         email: formData.email.trim(),
         password: formData.password,
         mobile: formData.mobile.trim(),
@@ -530,11 +542,24 @@ export default function Signup() {
                     <>
 
                       <input
-                        name="name"
-                        placeholder="Full Name"
-                        value={formData.name}
+                        name="firstName"
+                        placeholder="First Name"
+                        value={formData.firstName}
                         onChange={handleChange}
-                        autoComplete="name"
+                        autoComplete="given-name"
+                        required
+                        minLength={3}
+                        className={inputClass}
+                      />
+
+                      <input
+                        name="lastName"
+                        placeholder="Last Name"
+                        value={formData.lastName}
+                        onChange={handleChange}
+                        autoComplete="family-name"
+                        required
+                        minLength={3}
                         className={inputClass}
                       />
 

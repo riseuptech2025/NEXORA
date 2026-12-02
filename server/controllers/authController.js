@@ -341,22 +341,33 @@ exports.verifyOTP = async (req, res) => {
 exports.signup = async (req, res) => {
   try {
     const {
-      name, email, password, mobile, otp,
+      firstName, lastName, email, password, mobile, otp,
       gender, dob, address, 
       education, occupation, skills, company, website, 
       referralCode, // This is the code the NEW user typed
     } = req.body || {};
+    const normalizedFirstName = typeof firstName === 'string' ? firstName.trim() : '';
+    const normalizedLastName = typeof lastName === 'string' ? lastName.trim() : '';
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const normalizedMobile = typeof mobile === 'string' ? mobile.trim() : '';
     const normalizedOTP = typeof otp === 'string' ? otp.trim() : '';
+    const invalidNames = [];
+    if (normalizedFirstName.length < 3) invalidNames.push('first name');
+    if (normalizedLastName.length < 3) invalidNames.push('last name');
+
+    if (invalidNames.length) {
+      return res.status(400).json({
+        error: `Please enter a valid ${invalidNames.join(' and ')}. `,
+      });
+    }
+    const name = `${normalizedFirstName} ${normalizedLastName}`;
 
     if (
-      typeof name !== 'string' || !name.trim() ||
       !normalizedEmail ||
       typeof password !== 'string' || !password ||
       !normalizedMobile
     ) {
-      return res.status(400).json({ error: 'Name, email, password, and mobile are required' });
+      return res.status(400).json({ error: 'Email, password, and mobile are required' });
     }
 
     const existingEmail = await User.findOne({ email: normalizedEmail });
