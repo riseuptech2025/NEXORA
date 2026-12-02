@@ -381,9 +381,9 @@ export default function Home() {
 
   /* ---------------- DESKTOP LAYOUT (unchanged) ---------------- */
   const desktopQuickActions = [
-    { title: 'Explore Social', icon: Users, path: '/discover', color: 'from-blue-600 to-cyan-500' },
-    { title: 'Find Jobs', icon: Briefcase, path: '/work', color: 'from-purple-600 to-fuchsia-500' },
-    { title: 'Grow Business', icon: Building2, path: '/business', color: 'from-violet-700 to-purple-500' },
+    { title: 'Riseup Pay', icon: Users, path: '/wallet', color: 'from-blue-600 to-cyan-500' },
+    { title: 'Jobs & Internships', icon: Briefcase, path: '/work', color: 'from-purple-600 to-fuchsia-500' },
+    { title: 'Business', icon: Building2, path: '/business', color: 'from-violet-700 to-purple-500' },
   ];
 
   const DesktopView = (
