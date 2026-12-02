@@ -77,6 +77,10 @@ getMySavedPosts: (token) =>
   createStory: (formData, token) =>
     request('/api/social/stories', { method: 'POST', formData, token }),
 
+  updatePost: (postId, body, token) =>
+    request(`/api/social/posts/${postId}`, { method: 'PATCH', body, token }),
+  deletePost: (postId, token) =>
+    request(`/api/social/posts/${postId}`, { method: 'DELETE', token }),
   createPost: (formData, token) =>
     request('/api/social/posts', { method: 'POST', formData, token }),
   uploadBusinessDoc: (file, token) => {

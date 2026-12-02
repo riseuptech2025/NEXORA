@@ -1,0 +1,984 @@
+const Feedback = require('../models/Feedback');
+const User = require('../models/User');
+
+// GET /api/admin/manage/feedback
+exports.listFeedback = async (req, res) => {
+  try {
+    const { status, type, priority } = req.query;
+    const filter = {};
+    if (status) filter.status = status;
+    if (type) filter.type = type;
+    if (priority) filter.priority = priority;
+
+    const items = await Feedback.find(filter)
+      .populate('user', 'name email profileImageUrl')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    res.json(items);
+  } catch (err) {
+    console.error('listFeedback error:', err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// PUT /api/admin/manage/feedback/:id/status
+exports.updateFeedbackStatus = async (req, res) => {
+  try {
+    const { status, adminNotes } = req.body;
+    const allowed = ['New', 'Under Review', 'In Progress', 'Fixed', 'Rejected'];
+    if (!allowed.includes(status)) {
+      return res.status(400).json({ error: 'Invalid status' });
+    }
+
+    const update = { status };
+    if (adminNotes !== undefined) update.adminNotes = adminNotes;
+    if (status === 'Fixed') update.resolvedAt = new Date();
+
+    const updated = await Feedback.findByIdAndUpdate(req.params.id, update, { new: true });
+    if (!updated) return res.status(404).json({ error: 'Feedback not found' });
+
+    res.json({ success: true, feedback: updated });
+  } catch (err) {
+    console.error('updateFeedbackStatus error:', err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+
+// Any admin (admin OR superadmin)
+exports.requireAdmin = async (req, res, next) => {
+  try {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    if (!token) return res.status(401).json({ error: 'No token provided' });
+
+    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(payload.id);
+
+    if (!user || !user.isAdmin) {
+      return res.status(403).json({ error: 'Access denied. Admin only.' });
+    }
+    if (user.isBlocked) {
+      return res.status(403).json({ error: 'Account is blocked' });
+    }
+
+    req.adminId = user._id;
+    req.adminRole = user.adminRole || 'admin';
+    req.admin = user;
+    next();
+  } catch (err) {
+    if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+      return res.status(401).json({ error: 'Invalid or expired token' });
+    }
+    console.error('requireAdmin error:', err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+};
+
+// Only superadmins
+exports.requireSuperAdmin = [
+  exports.requireAdmin,
+  (req, res, next) => {
+    if (req.adminRole !== 'superadmin') {
+      return res.status(403).json({ error: 'Super admin access required' });
+    }
+    next();
+  },
+];
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const mongoose = require('mongoose');
+
+const businessSchema = new mongoose.Schema({
+  owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  
+  // Step 1: Account Type
+  accountType: { type: String, required: true },
+  countryOfRegistration: { type: String, required: true },
+  userRole: { type: String, required: true },
+
+  // Step 2: Company Info
+  legalName: { type: String, required: true },
+  brandName: { type: String, required: true },
+  registrationNumber: { type: String, required: true },
+  registrationDate: { type: Date, required: true },
+  panNumber: { type: String, required: true },
+  isVatRegistered: { type: Boolean, default: false },
+  vatNumber: { type: String },
+  companyEmail: { type: String, required: true },
+  contactNumber: { type: String, required: true },
+  website: { type: String },
+  logoUrl: { type: String }, // We'll use Cloudinary for this
+  establishmentYear: { type: String, required: true },
+
+  // Step 3: Classification
+  businessCategory: { type: String },
+  businessSubcategory: { type: String },
+  industrySector: { type: String },
+  description: { type: String },
+  employeeCount: { type: String },
+  companySize: { type: String },
+  productsServices: { type: String },
+  operatingAreas: { type: String },
+
+  // Step 4: Address
+  country: { type: String, required: true },
+  province: { type: String, required: true },
+  district: { type: String, required: true },
+  municipality: { type: String, required: true },
+  wardNumber: { type: String, required: true },
+  tole: { type: String, required: true },
+  buildingNumber: { type: String },
+  fullAddress: { type: String, required: true },
+  googleMapsLocation: { type: String },
+
+  // Step 5: Representative
+  repFullName: { type: String, required: true },
+  repJobTitle: { type: String, required: true },
+  repMobile: { type: String, required: true },
+  repEmail: { type: String, required: true },
+  repRelationship: { type: String },
+  idDocType: { type: String },
+  idDocNumber: { type: String },
+  idDocUrl: { type: String },
+  isAuthorized: { type: Boolean, default: true },
+  authLetterUrl: { type: String },
+
+  // Step 6: Documents (Cloudinary URLs)
+  documents: {
+    registrationCertUrl: { type: String },
+    panCertUrl: { type: String },
+    vatCertUrl: { type: String },
+    licenseUrl: { type: String },
+    authLetterUrl: { type: String },
+    partnershipDeedUrl: { type: String },
+    addressProofUrl: { type: String }
+  },
+
+  // Step 7: Services
+  services: [{ type: String }],
+  hiringStatus: { type: String },
+  lookingForRoles: [{ type: String }],
+
+  // Step 8 & 9: Status
+  isSubmitted: { type: Boolean, default: false },
+  status: { type: String, enum: ['Draft', 'Pending', 'Verified', 'Rejected'], default: 'Draft' },
+  applicationId: { type: String, unique: true },
+  
+}, { timestamps: true });
+
+module.exports = mongoose.models.Business || mongoose.model('Business', businessSchema);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const mongoose = require('mongoose');
+
+const feedbackSchema = new mongoose.Schema(
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+
+    type: {
+      type: String,
+      enum: ['bug', 'feature', 'review', 'general'],
+      required: true,
+    },
+    title: { type: String, required: true, trim: true, maxlength: 120 },
+    description: { type: String, required: true, trim: true, maxlength: 2000 },
+    rating: { type: Number, min: 1, max: 5, default: null },
+
+    priority: {
+      type: String,
+      enum: ['low', 'medium', 'high', 'critical'],
+      default: 'medium',
+    },
+
+    status: {
+      type: String,
+      enum: ['New', 'Under Review', 'In Progress', 'Fixed', 'Rejected'],
+      default: 'New',
+    },
+
+    attachmentUrl: { type: String, default: null },
+
+    adminNotes: { type: String, default: '' },
+    resolvedAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.models.Feedback || mongoose.model('Feedback', feedbackSchema);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const mongoose = require('mongoose');
+
+const postSchema = new mongoose.Schema(
+  {
+    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    content: { type: String, required: true },
+    mediaUrl: { type: String },
+    mediaType: { type: String, enum: ['image', 'video', 'pdf', 'none'], default: 'none' },
+    likes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    saves: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    comments: [{
+      user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      text: { type: String, required: true },
+      createdAt: { type: Date, default: Date.now }
+    }],
+    shares: { type: Number, default: 0 },
+    views: { type: Number, default: 0 }
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.models.Post || mongoose.model('Post', postSchema);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const mongoose = require('mongoose');
+
+const userSchema = new mongoose.Schema(
+  {
+    isAdmin: { type: Boolean, default: false },
+    isBlocked: { type: Boolean, default: false },
+
+    // --- NEW: admin role ---
+    adminRole: {
+      type: String,
+      enum: ['admin', 'superadmin'],
+      default: undefined, // undefined for regular users
+    },
+    // Who created this admin (audit)
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+
+    name: { type: String, required: true, trim: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    password: { type: String, required: true, minlength: 6, select: false },
+    gender: { type: String, enum: ['Male', 'Female', 'Other', ''] },
+    dob: { type: Date },
+    address: { type: String, trim: true },
+    education: { type: String, trim: true },
+    occupation: { type: String, trim: true },
+    skills: [{ type: String }],
+    company: { type: String, trim: true },
+    website: { type: String, trim: true },
+    // FIX from earlier review: sparse so multiple users w/o code are OK
+    referralCode: { type: String, trim: true, unique: true, sparse: true },
+    isVerified: { type: Boolean, default: false },
+
+    followers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    following: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    notifications: [{
+      type: { type: String, enum: ['follow', 'like', 'comment', 'share', 'suggestion'] },
+      sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      message: String,
+      isRead: { type: Boolean, default: false },
+      createdAt: { type: Date, default: Date.now },
+    }],
+
+    settings: {
+      notifications: {
+        suggestions: { type: Boolean, default: true },
+        likes: { type: Boolean, default: true },
+        comments: { type: Boolean, default: true },
+        shares: { type: Boolean, default: true },
+        newFollowers: { type: Boolean, default: true },
+      },
+    },
+
+    coins: { type: Number, default: 0 },
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.models.User || mongoose.model('User', userSchema);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const express = require('express');
+const router = express.Router();
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+
+router.post('/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password required' });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    if (!user) return res.status(401).json({ error: 'Invalid admin credentials' });
+
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch || !user.isAdmin) {
+      return res.status(401).json({ error: 'Invalid admin credentials' });
+    }
+    if (user.isBlocked) {
+      return res.status(403).json({ error: 'Your admin account has been blocked' });
+    }
+
+    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '1d' });
+
+    res.json({
+      token,
+      admin: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.adminRole || 'admin',
+      },
+    });
+  } catch (err) {
+    console.error('login error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+module.exports = router;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const express = require('express');
+const router = express.Router();
+const bcrypt = require('bcryptjs');
+const { requireAdmin, requireSuperAdmin } = require('../middleware/adminAuth');
+const User = require('../models/User');
+const Business = require('../models/Business');
+const Post = require('../models/Post');
+const Feedback = require('../models/Feedback');
+const { listFeedback, updateFeedbackStatus } = require('../controllers/feedbackAdminController');
+
+/* ============================================================
+ *  EXISTING ROUTES (unchanged behavior, but admin users are
+ *  now excluded from the regular user list)
+ * ============================================================ */
+
+router.get('/stats', requireAdmin, async (req, res) => {
+  try {
+    const regularUserFilter = { isAdmin: { $ne: true } };
+    const [
+      totalUsers,
+      totalBusinesses,
+      pendingBusinesses,
+      verifiedBusinesses,
+      totalPosts,
+      totalFeedback,
+      newFeedback,
+      blockedUsers
+    ] = await Promise.all([
+      User.countDocuments(regularUserFilter),
+      Business.countDocuments(),
+      Business.countDocuments({ status: 'Pending' }),
+      Business.countDocuments({ status: 'Verified' }),
+      Post.countDocuments(),
+      Feedback.countDocuments(),
+      Feedback.countDocuments({ status: 'New' }),
+      User.countDocuments({ ...regularUserFilter, isBlocked: true })
+    ]);
+
+    const profileFields = [
+      'name',
+      'email',
+      'address',
+      'education',
+      'occupation',
+      'skills',
+      'company',
+      'website',
+      'gender',
+      'dob',
+    ];
+    const usersForCompletion = await User.find(regularUserFilter)
+      .select(profileFields.join(' '))
+      .lean();
+    const totalCompletion = usersForCompletion.reduce((total, user) => {
+      const completedFields = profileFields.filter((field) => {
+        const value = user[field];
+        return Array.isArray(value)
+          ? value.length > 0
+          : value != null && String(value).trim() !== '';
+      }).length;
+
+      return total + (completedFields / profileFields.length) * 100;
+    }, 0);
+    const avgProfileCompletion = totalUsers
+      ? Math.round(totalCompletion / totalUsers)
+      : 0;
+
+    const ratingStats = await Feedback.aggregate([
+      { $match: { rating: { $ne: null } } },
+      {
+        $group: {
+          _id: null,
+          avgRating: { $avg: '$rating' },
+          totalRatings: { $sum: 1 },
+        },
+      },
+    ]);
+    const avgRating = ratingStats.length
+      ? Number(ratingStats[0].avgRating.toFixed(1))
+      : 0;
+    const totalRatings = ratingStats[0]?.totalRatings || 0;
+
+    const today = new Date();
+    const growthStartDate = new Date(Date.UTC(
+      today.getUTCFullYear(),
+      today.getUTCMonth(),
+      today.getUTCDate() - 29
+    ));
+    const userGrowthRaw = await User.aggregate([
+      {
+        $match: {
+          ...regularUserFilter,
+          createdAt: { $gte: growthStartDate },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: '%Y-%m-%d',
+              date: '$createdAt',
+              timezone: 'UTC',
+            },
+          },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+    const previousPeriodStartDate = new Date(growthStartDate);
+    previousPeriodStartDate.setUTCDate(previousPeriodStartDate.getUTCDate() - 30);
+    const previousPeriodUsers = await User.countDocuments({
+      ...regularUserFilter,
+      createdAt: {
+        $gte: previousPeriodStartDate,
+        $lt: growthStartDate,
+      },
+    });
+    const periodNewUsers = userGrowthRaw.reduce((total, day) => total + day.count, 0);
+    let runningTotal = totalUsers - periodNewUsers;
+    const growthData = Array.from({ length: 30 }, (_, index) => {
+      const date = new Date(growthStartDate);
+      date.setUTCDate(date.getUTCDate() + index);
+      const dateStr = date.toISOString().slice(0, 10);
+      const found = userGrowthRaw.find((day) => day._id === dateStr);
+      const daily = found ? found.count : 0;
+      runningTotal += daily;
+
+      return {
+        date: dateStr,
+        label: date.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC',
+        }),
+        daily,
+        cumulative: runningTotal,
+      };
+    });
+    const growthRate = previousPeriodUsers
+      ? Number((((periodNewUsers - previousPeriodUsers) / previousPeriodUsers) * 100).toFixed(1))
+      : null;
+    const growthDirection = periodNewUsers > previousPeriodUsers
+      ? 'up'
+      : periodNewUsers < previousPeriodUsers
+        ? 'down'
+        : 'stable';
+
+    // Fetch Recent Data for the dashboard
+    const recentUsers = await User.find(regularUserFilter)
+      .select('name email createdAt profileImageUrl')
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean();
+
+      const recentBusinesses = await Business.find()
+      .select('brandName legalName status applicationId createdAt logoUrl')
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean();
+
+      const recentFeedback = await Feedback.find()
+      .populate('user', 'name email')
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean();
+
+      // Engagement aggregations for posts
+    const postStats = await Post.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalLikes: { $sum: { $size: { $ifNull: ["$likes", []] } } },
+          totalComments: { $sum: { $size: { $ifNull: ["$comments", []] } } },
+          totalShares: { $sum: { $ifNull: ["$shares", 0] } }
+        }
+      }
+    ]);
+
+    const engagement = postStats[0] || { totalLikes: 0, totalComments: 0, totalShares: 0 };
+
+    res.json({
+      totalUsers,
+      totalBusinesses,
+      pendingBusinesses,
+      verifiedBusinesses,
+      totalPosts,
+      totalFeedback,
+      newFeedback,
+      blockedUsers,
+      avgProfileCompletion,
+      avgRating,
+      totalRatings,
+      userGrowth: growthData,
+      growthRate,
+      growthDirection,
+      totalLikes: engagement.totalLikes,
+      totalComments: engagement.totalComments,
+      totalShares: engagement.totalShares,
+      recentUsers,
+      recentBusinesses,
+      recentFeedback
+    });
+  } catch (err) {
+    console.error('Stats error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
+router.get('/users', requireAdmin, async (req, res) => {
+  try {
+    console.log('[GET /users] adminId =', req.adminId, 'role =', req.adminRole);
+
+    const users = await User.find({ isAdmin: { $ne: true } }) // safer than isAdmin:false
+      .select('-password')
+      .sort({ createdAt: -1 })
+      .lean(); // lean() is faster + avoids virtual issues
+
+    console.log(`[GET /users] returning ${users.length} users`);
+    res.json(users);
+  } catch (err) {
+    console.error('[GET /users] ERROR:', err); // ← full stack trace
+    res.status(500).json({ error: err.message }); // ← expose message in dev
+  }
+});
+
+router.get('/users/:id', requireAdmin, async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id).select('-password');
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    const posts = await Post.find({ author: user._id }).sort({ createdAt: -1 });
+    const business = await Business.findOne({ owner: user._id });
+    res.json({ user, posts, business });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/users/:id/block', requireAdmin, async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.isAdmin) return res.status(403).json({ error: 'Use admin management to block admins' });
+
+    user.isBlocked = !user.isBlocked;
+    await user.save();
+    res.json({ success: true, isBlocked: user.isBlocked });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/businesses', requireAdmin, async (req, res) => {
+  try {
+    const businesses = await Business.find()
+      .populate('owner', 'name email')
+      .sort({ createdAt: -1 });
+    res.json(businesses);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/businesses/:id/status', requireAdmin, async (req, res) => {
+  try {
+    const { status } = req.body;
+    if (!['Verified', 'Rejected', 'Pending'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status' });
+    }
+    const biz = await Business.findByIdAndUpdate(req.params.id, { status }, { new: true });
+    if (!biz) return res.status(404).json({ error: 'Business not found' });
+    res.json({ success: true, business: biz });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/businesses/:id', requireAdmin, async (req, res) => {
+  try {
+    const business = await Business.findById(req.params.id)
+      .populate('owner', 'name email coins createdAt');
+    if (!business) return res.status(404).json({ error: 'Business not found' });
+    res.json(business);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/* ============================================================
+ *  SUPER-ADMIN-ONLY: manage admin accounts
+ * ============================================================ */
+
+// List all admins
+router.get('/admins', ...requireSuperAdmin, async (req, res) => {
+  try {
+    const admins = await User.find({ isAdmin: true })
+      .select('-password')
+      .populate('createdBy', 'name email')
+      .sort({ createdAt: -1 });
+    res.json(admins);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
+router.get('/feedback', requireAdmin, listFeedback);
+router.put('/feedback/:id/status', requireAdmin, updateFeedbackStatus);
+
+// Create a new admin (role must be 'admin' — only bootstrapping creates superadmins)
+router.post('/admins', ...requireSuperAdmin, async (req, res) => {
+  try {
+    const { name, email, password, role } = req.body;
+
+    if (!name || !email || !password) {
+      return res.status(400).json({ error: 'Name, email and password are required' });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
+    const requestedRole = role === 'superadmin' ? 'superadmin' : 'admin';
+
+    const existing = await User.findOne({ email: email.toLowerCase() });
+    if (existing) return res.status(409).json({ error: 'Email already in use' });
+
+    const hash = await bcrypt.hash(password, 10);
+
+    const admin = await User.create({
+      name: name.trim(),
+      email: email.toLowerCase().trim(),
+      password: hash,
+      isAdmin: true,
+      adminRole: requestedRole,
+      createdBy: req.adminId,
+      isVerified: true,
+      // Do NOT set a referralCode; admin is not a regular user
+    });
+
+    res.status(201).json({
+      success: true,
+      admin: {
+        id: admin._id,
+        name: admin.name,
+        email: admin.email,
+        role: admin.adminRole,
+        createdAt: admin.createdAt,
+      },
+    });
+  } catch (err) {
+    console.error('create admin error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Change an admin's role (promote/demote) — cannot change self, cannot demote last superadmin
+router.put('/admins/:id/role', ...requireSuperAdmin, async (req, res) => {
+  try {
+    const { role } = req.body;
+    if (!['admin', 'superadmin'].includes(role)) {
+      return res.status(400).json({ error: 'Invalid role' });
+    }
+    if (req.params.id === String(req.adminId)) {
+      return res.status(400).json({ error: 'You cannot change your own role' });
+    }
+
+    const target = await User.findById(req.params.id);
+    if (!target || !target.isAdmin) {
+      return res.status(404).json({ error: 'Admin not found' });
+    }
+
+    // If demoting a superadmin, ensure at least one other active superadmin remains
+    if (target.adminRole === 'superadmin' && role === 'admin') {
+      const otherSuperAdmins = await User.countDocuments({
+        _id: { $ne: target._id },
+        isAdmin: true,
+        adminRole: 'superadmin',
+        isBlocked: false,
+      });
+      if (otherSuperAdmins === 0) {
+        return res.status(400).json({
+          error: 'Cannot demote the last active super admin',
+        });
+      }
+    }
+
+    target.adminRole = role;
+    await target.save();
+    res.json({ success: true, admin: { id: target._id, role: target.adminRole } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Block / unblock an admin — cannot block self, cannot block last superadmin
+router.put('/admins/:id/block', ...requireSuperAdmin, async (req, res) => {
+  try {
+    if (req.params.id === String(req.adminId)) {
+      return res.status(400).json({ error: 'You cannot block yourself' });
+    }
+
+    const target = await User.findById(req.params.id);
+    if (!target || !target.isAdmin) {
+      return res.status(404).json({ error: 'Admin not found' });
+    }
+
+    if (target.adminRole === 'superadmin' && !target.isBlocked) {
+      const otherActiveSuperAdmins = await User.countDocuments({
+        _id: { $ne: target._id },
+        isAdmin: true,
+        adminRole: 'superadmin',
+        isBlocked: false,
+      });
+      if (otherActiveSuperAdmins === 0) {
+        return res.status(400).json({
+          error: 'Cannot block the last active super admin',
+        });
+      }
+    }
+
+    target.isBlocked = !target.isBlocked;
+    await target.save();
+    res.json({ success: true, isBlocked: target.isBlocked });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete an admin — cannot delete self, cannot delete last superadmin
+router.delete('/admins/:id', ...requireSuperAdmin, async (req, res) => {
+  try {
+    if (req.params.id === String(req.adminId)) {
+      return res.status(400).json({ error: 'You cannot delete yourself' });
+    }
+
+    const target = await User.findById(req.params.id);
+    if (!target || !target.isAdmin) {
+      return res.status(404).json({ error: 'Admin not found' });
+    }
+
+    if (target.adminRole === 'superadmin') {
+      const otherSuperAdmins = await User.countDocuments({
+        _id: { $ne: target._id },
+        isAdmin: true,
+        adminRole: 'superadmin',
+        isBlocked: false,
+      });
+      if (otherSuperAdmins === 0) {
+        return res.status(400).json({
+          error: 'Cannot delete the last active super admin',
+        });
+      }
+    }
+
+    await User.deleteOne({ _id: target._id });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+module.exports = router;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const mongoose = require('mongoose');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// Connect to MongoDB (Same DB as the user app)
+mongoose.connect(process.env.MONGODB_URI)
+  .then(() => console.log('✅ Admin connected to MongoDB'))
+  .catch(err => console.error('❌ MongoDB error:', err));
+
+// --- Admin Routes ---
+const adminAuthRoutes = require('./routes/adminAuth');
+const adminManageRoutes = require('./routes/adminManage');
+
+app.use('/api/admin/auth', adminAuthRoutes);
+app.use('/api/admin/manage', adminManageRoutes);
+
+app.get('/', (req, res) => res.json({ message: 'Nexora Admin API Running' }));
+
+const PORT = process.env.PORT || 5001;
+app.listen(PORT, () => console.log(`🚀 Admin API on http://localhost:${PORT}`));
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+{
+  "version": 2,
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/$1" }
+  ]
+}
+
+
+
+
+
+
+
+
+

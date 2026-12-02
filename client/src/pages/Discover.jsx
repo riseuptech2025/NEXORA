@@ -2,14 +2,15 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Bell, MessageSquare, Plus, Image as ImageIcon, MoreHorizontal,
-  Heart, Sparkles, MessageCircle, Share, Bookmark, Globe, CheckCircle2, Search, X,
-  Home, Users, ChevronRight, UserPlus, Send, Flame, Eye, Camera, ChevronLeft, Minimize2,
-  Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Heading2, Quote, Lock
+  Bell, MessageSquare, Plus, Image as ImageIcon,
+  Heart, MessageCircle, Share, Bookmark, CheckCircle2, Search, X,
+  Home, Users, ChevronRight, UserPlus, Send, Flame, Camera, ChevronLeft, Minimize2,
+  Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Heading2, Quote
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import DOMPurify from 'dompurify';
+import PostCard from '../components/PostCard';
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } };
@@ -67,7 +68,6 @@ export default function Discover() {
 
   const [postVisibility, setPostVisibility] = useState('public');
 
-  const [activeCommentPost, setActiveCommentPost] = useState(null);
   const [commentText, setCommentText] = useState('');
   const [isLiking, setIsLiking] = useState({});
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
@@ -331,7 +331,6 @@ export default function Discover() {
       setPosts(prev => prev.map(post => post._id === postId ? appendComment(post) : post));
       setSelectedPost(prev => prev?._id === postId ? appendComment(prev) : prev);
       setCommentText('');
-      setActiveCommentPost(null);
     } catch (err) {
       console.error('Failed to submit comment:', err);
       setPostActionErrors(prev => ({ ...prev, [postId]: 'Could not post your comment. Please try again.' }));
@@ -344,6 +343,20 @@ export default function Discover() {
   const openPostModal = (post, focusComment = false) => {
     setSelectedPost(post);
     if (focusComment) { setTimeout(() => { if (commentInputRef.current) commentInputRef.current.focus(); }, 300); }
+  };
+
+  const handlePostUpdate = (updated) => {
+    const mergeUpdate = (post) =>
+      post._id === updated._id ? { ...post, ...updated } : post;
+    setPosts((prev) => prev.map(mergeUpdate));
+    setSelectedPost((prev) => (prev?._id === updated._id ? mergeUpdate(prev) : prev));
+  };
+
+  const handlePostDelete = (postId) => {
+    setPosts((prev) => prev.filter((post) => String(post._id) !== String(postId)));
+    setSelectedPost((prev) =>
+      prev && String(prev._id) === String(postId) ? null : prev
+    );
   };
 
   const renderContent = (post, isModal = false) => {
@@ -380,12 +393,6 @@ export default function Discover() {
 
   const nextStory = () => { if (currentStoryIndex < activeStoryGroup.stories.length - 1) setCurrentStoryIndex(currentStoryIndex + 1); else setActiveStoryGroup(null); };
   const prevStory = () => { if (currentStoryIndex > 0) setCurrentStoryIndex(currentStoryIndex - 1); };
-
-  const visibilityMeta = {
-    public:     { icon: Globe, label: 'Public',     color: 'text-green-600' },
-    companions: { icon: Users, label: 'Companions', color: 'text-blue-600' },
-    private:    { icon: Lock,  label: 'Private',    color: 'text-amber-600' },
-  };
 
   return (
     <div className="min-h-screen bg-[#F4F7FE] pb-24 font-sans">
@@ -569,70 +576,17 @@ export default function Discover() {
             {posts.map((post, index) => {
               if (!isVisibleInDiscover(post)) return null;
 
-              const isLiked = post.likes?.includes(user?.id);
-              const isSaved = post.saves?.includes(user?.id);
-              const vMeta = visibilityMeta[post.visibility || 'public'];
-              const VIcon = vMeta.icon;
-
               return (
                 <div key={post._id}>
-                  <motion.div variants={fadeInUp} initial="hidden" animate="visible" className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden relative isolate">
-                    <div className="p-4 flex items-center justify-between">
-                      <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(`/profile/${post.author._id}`)}>
-                        <img src={getUserAvatar(post.author)} alt="User" className="w-10 h-10 rounded-full border border-gray-200 object-cover" />
-                        <div>
-                          <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1 hover:underline">{post.author.name} <CheckCircle2 size={14} className="text-[#00A3FF] fill-[#00A3FF]/20" /></h3>
-                          <p className="text-[10px] text-gray-500 flex items-center gap-1 mt-0.5">
-                            {new Date(post.createdAt).toLocaleDateString()} •{' '}
-                            <VIcon size={10} className={vMeta.color} />
-                            <span className={vMeta.color}>{vMeta.label}</span>
-                          </p>
-                        </div>
-                      </div>
-                      <button className="text-gray-400"><MoreHorizontal size={20} /></button>
-                    </div>
-                    <div className="px-4 pb-3">{renderContent(post)}</div>
-                    {post.mediaUrl && post.mediaType === 'image' && (
-                      <div className="w-full max-h-96 overflow-hidden bg-gray-100 cursor-pointer" onClick={() => openPostModal(post)}><img src={post.mediaUrl} alt="Post Media" className="w-full h-full max-h-96 object-cover hover:opacity-95 transition" /></div>
-                    )}
-                    {post.mediaUrl && post.mediaType === 'video' && (<div className="w-full max-h-96 overflow-hidden bg-black"><video src={post.mediaUrl} controls className="w-full h-full max-h-96" /></div>)}
-                    <div className="px-4 py-2 flex items-center justify-between text-[10px] text-gray-500 border-b border-gray-100">
-                      <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-1"><span className="bg-[#00A3FF] text-white rounded-full w-4 h-4 flex items-center justify-center text-[8px]"><Heart size={10} className="fill-white" /></span><span className="ml-0.5 font-medium">{post.likes?.length || 0}</span></div>
-                      </div>
-                      <div className="flex gap-2 font-medium">
-                        <button onClick={() => openPostModal(post, true)} className="hover:underline hover:text-[#00A3FF] transition">{post.comments?.length || 0} comments</button> • <span>{post.shares || 0} shares</span>
-                      </div>
-                    </div>
-                    {activeCommentPost === post._id && (
-                      <div className="px-4 py-3 bg-gray-50 border-b border-gray-100 flex gap-2">
-                        <img src={userAvatar} className="w-8 h-8 rounded-full object-cover" alt="You" />
-                        <input
-                          type="text"
-                          placeholder="Write a comment..."
-                          value={commentText}
-                          onChange={(e) => setCommentText(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              if (!isSubmittingComment) submitComment(post._id);
-                            }
-                          }}
-                          disabled={isSubmittingComment}
-                          className="flex-1 bg-white border border-gray-200 rounded-full px-4 text-xs outline-none focus:border-[#00A3FF] disabled:opacity-50"
-                        />
-                        <button onClick={() => submitComment(post._id)} disabled={isSubmittingComment || !commentText.trim()} className="text-[#00A3FF] font-bold text-xs px-2 disabled:opacity-50">
-                          {isSubmittingComment ? 'Sending...' : 'Send'}
-                        </button>
-                      </div>
-                    )}
-                    {postActionErrors[post._id] && <p role="alert" className="px-4 pb-2 text-xs text-red-600">{postActionErrors[post._id]}</p>}
-                    <div className="px-2 py-1 flex items-center justify-between">
-                      <button onClick={() => handleLike(post._id)} disabled={isLiking[post._id]} className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed ${isLiked ? 'text-[#00A3FF] bg-blue-50' : 'text-gray-600 hover:bg-gray-50'}`}>{isLiked ? <Heart size={16} className="fill-[#00A3FF]" /> : <Heart size={16} />} {isLiking[post._id] ? 'Liking...' : 'Like'}</button>
-                      <button onClick={() => setActiveCommentPost(activeCommentPost === post._id ? null : post._id)} className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><MessageCircle size={16} /> Comment</button>
-                      <button onClick={() => handleShare(post._id, index)} className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><Share size={16} /> Share</button>
-                      <button onClick={() => handleSave(post._id, index)} className={`px-3 py-2 transition ${isSaved ? 'text-[#00A3FF]' : 'text-gray-400 hover:text-gray-600'}`}><Bookmark size={16} className={isSaved ? 'fill-[#00A3FF]' : ''} /></button>
-                    </div>
+                  <motion.div variants={fadeInUp} initial="hidden" animate="visible">
+                    <PostCard
+                      post={post}
+                      currentUser={user}
+                      token={token}
+                      onUpdate={handlePostUpdate}
+                      onDelete={handlePostDelete}
+                      onMediaClick={() => openPostModal(post)}
+                    />
                   </motion.div>
 
                   {activeTab === 'Following' && (index + 1) % 10 === 0 && suggestions.length > 0 && (

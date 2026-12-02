@@ -890,3 +890,96 @@ exports.submitApplication = async (req, res) => {
     return res.status(500).json({ error: err.message });
   }
 };
+
+
+
+
+
+// ============================================================
+// EDIT POST (content + optional visibility)
+// ============================================================
+exports.updatePost = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { content, visibility } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid post id' });
+    }
+
+    const post = await Post.findById(id);
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+
+    if (String(post.author) !== String(req.userId)) {
+      return res.status(403).json({ error: 'You can only edit your own posts' });
+    }
+
+    if (content !== undefined) {
+      if (typeof content !== 'string' || !content.trim()) {
+        return res.status(400).json({ error: 'Post content cannot be empty' });
+      }
+      post.content = content.trim();
+    }
+
+    if (visibility !== undefined) {
+      const allowed = ['public', 'private', 'companions'];
+      if (!allowed.includes(visibility)) {
+        return res.status(400).json({ error: 'Invalid visibility value' });
+      }
+      post.visibility = visibility;
+    }
+
+    await post.save();
+
+    const populated = await Post.findById(post._id)
+      .populate('author', 'name occupation profileImageUrl')
+      .populate('comments.user', 'name profileImageUrl');
+
+    return res.status(200).json(populated);
+  } catch (err) {
+    console.error('updatePost error:', err);
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+// ============================================================
+// DELETE POST (and its media from Cloudinary)
+// ============================================================
+exports.deletePost = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid post id' });
+    }
+
+    const post = await Post.findById(id);
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+
+    if (String(post.author) !== String(req.userId)) {
+      return res.status(403).json({ error: 'You can only delete your own posts' });
+    }
+
+    // Try to clean up Cloudinary media (best-effort, don't fail the request)
+    if (post.mediaUrl) {
+      try {
+        const parts = post.mediaUrl.split('/');
+        const filename = parts[parts.length - 1];
+        const publicId = filename.split('.')[0];
+        const folder = post.mediaType === 'video' ? 'nexora_posts' : 'nexora_posts';
+        await cloudinary.uploader.destroy(`${folder}/${publicId}`, {
+          resource_type: post.mediaType === 'video' ? 'video' : 'image',
+        });
+      } catch (e) {
+        console.warn('Cloudinary cleanup skipped:', e.message);
+      }
+    }
+
+    await Post.findByIdAndDelete(id);
+
+    return res.status(200).json({ success: true, deletedId: id });
+  } catch (err) {
+    console.error('deletePost error:', err);
+    return res.status(500).json({ error: err.message });
+  }
+};

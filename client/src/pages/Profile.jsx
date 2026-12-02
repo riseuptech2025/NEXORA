@@ -4,23 +4,17 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import Cropper from 'react-easy-crop';
 import {
   Mail, MapPin, Calendar, GraduationCap, Globe, Building2, Camera,
-  ShieldCheck, Settings, Crown, Code2, Heart, MessageCircle, FileText,
-  Edit3, X, Loader2, Save, Briefcase, Link as LinkIcon, Share, Bookmark, MoreHorizontal,
-  ThumbsUp, Send, Eye, Users, Lock, LayoutDashboard, User, BookmarkCheck,
-  BriefcaseBusiness, Clock, CheckCircle, XCircle, MapPin as MapPinIcon
+  ShieldCheck, Settings, Crown, Code2,
+  Edit3, X, Loader2, Save, Briefcase, Link as LinkIcon,
+  Eye, LayoutDashboard, User, BookmarkCheck,
+  BriefcaseBusiness, Clock, CheckCircle, XCircle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
-import DOMPurify from 'dompurify';
+import PostCard from '../components/PostCard';
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4 } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.08 } } };
-
-const visibilityMeta = {
-  public:     { icon: Globe, label: 'Public',     color: 'text-green-600', bg: 'bg-green-50' },
-  companions: { icon: Users, label: 'Companions', color: 'text-blue-600',  bg: 'bg-blue-50' },
-  private:    { icon: Lock,  label: 'Private',    color: 'text-amber-600', bg: 'bg-amber-50' },
-};
 
 const createCroppedImage = async (imageSrc, pixelCrop) => {
   const image = new Image();
@@ -32,13 +26,6 @@ const createCroppedImage = async (imageSrc, pixelCrop) => {
   const ctx = canvas.getContext('2d');
   ctx.drawImage(image, pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height, 0, 0, pixelCrop.width, pixelCrop.height);
   return new Promise((resolve) => { canvas.toBlob((blob) => resolve(blob), 'image/jpeg'); });
-};
-
-const getUserAvatar = (author) => {
-  const avatar = author?.profileImageUrl || author?.avatar || author?.avatarUrl ||
-    author?.profilePictureUrl || author?.profilePicture;
-  if (typeof avatar === 'string' && avatar.trim()) return avatar;
-  return `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(author?.name || 'User')}&backgroundColor=003B99`;
 };
 
 export default function Profile() {
@@ -74,7 +61,6 @@ export default function Profile() {
 
   const [localUser, setLocalUser] = useState(user);
   const [formData, setFormData] = useState({});
-  const [expandedPosts, setExpandedPosts] = useState({});
 
   // Cropper State
   const [imageToCrop, setImageToCrop] = useState(null);
@@ -254,129 +240,27 @@ export default function Profile() {
     }
   };
 
-  const renderPostContent = (post, isModal = false) => {
-    const safeHtml = DOMPurify.sanitize(post?.content || '', {
-      USE_PROFILES: { html: true },
-      ADD_ATTR: ['target', 'rel'],
-    });
+  const handlePostUpdate = (updated) => {
+    const mergeUpdate = (post) =>
+      post._id === updated._id ? { ...post, ...updated } : post;
+    setPosts((prev) => prev.map(mergeUpdate));
+    setSavedPosts((prev) => {
+      const mergedPosts = prev.map(mergeUpdate);
+      if (!Object.prototype.hasOwnProperty.call(updated, 'saves')) return mergedPosts;
 
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = safeHtml;
-    const plainText = tempDiv.innerText || tempDiv.textContent || '';
-    const words = plainText.trim().split(/\s+/).filter(Boolean);
-
-    const isExpanded = expandedPosts[post._id];
-
-    if (words.length <= 25 || isExpanded || isModal) {
-      return (
-        <div
-          className={`post-rich-content text-sm text-gray-800 leading-relaxed mb-2 break-words ${isModal ? 'text-base' : ''}`}
-          dangerouslySetInnerHTML={{ __html: safeHtml }}
-        />
+      const currentUserId = user?.id || user?._id;
+      return mergedPosts.filter((post) =>
+        post.saves?.some((savedBy) =>
+          String(savedBy?._id || savedBy) === String(currentUserId)
+        )
       );
-    }
-
-    const truncatedText = words.slice(0, 25).join(' ') + '... ';
-    return (
-      <div className="text-sm text-gray-800 leading-relaxed mb-2">
-        {truncatedText}
-        <button
-          onClick={() => setExpandedPosts({ ...expandedPosts, [post._id]: true })}
-          className="text-[#00A3FF] font-bold hover:underline"
-        >
-          Read More
-        </button>
-      </div>
-    );
+    });
   };
 
-  const handleVisibilityChange = async (postId, newVisibility) => {
-    try {
-      const res = await api.updatePostVisibility(postId, newVisibility, token);
-      setPosts(prev => prev.map(p => p._id === postId ? { ...p, visibility: res.visibility } : p));
-    } catch (err) {
-      console.error('Failed to update visibility:', err);
-      alert('Failed to update post visibility');
-    }
-  };
-
-  // ✅ Reusable Post Card (used in both Posts and Saved Posts tabs)
-  const renderPostCard = (post, showVisibilityControl = false) => {
-    const author = post.author || profile;
-    const isLiked = post.likes?.includes(user.id);
-    const isSaved = post.saves?.includes(user.id);
-    const vMeta = visibilityMeta[post.visibility || 'public'];
-    const VIcon = vMeta.icon;
-
-    return (
-      <div key={post._id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <div className="p-4 flex items-center justify-between">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(author._id ? `/profile/${author._id}` : '/profile')}>
-            <img src={getUserAvatar(author)} alt={author.name || 'Author'} className="w-10 h-10 rounded-full border border-gray-200 object-cover" />
-            <div>
-              <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1">
-                {author.name || 'Unknown User'} <ShieldCheck size={14} className="text-[#00A3FF] fill-[#00A3FF]/20" />
-              </h3>
-              <p className="text-[10px] text-gray-500 flex items-center gap-1 mt-0.5">
-                {new Date(post.createdAt).toLocaleDateString()} •{' '}
-                <VIcon size={10} className={vMeta.color} />
-                <span className={vMeta.color}>{vMeta.label}</span>
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {showVisibilityControl && (
-              <select
-                value={post.visibility || 'public'}
-                onChange={(e) => handleVisibilityChange(post._id, e.target.value)}
-                className="text-[10px] font-bold bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 outline-none focus:ring-2 focus:ring-[#00A3FF]"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <option value="public">🌍 Public</option>
-                <option value="companions">👥 Companions</option>
-                <option value="private">🔒 Private</option>
-              </select>
-            )}
-            <button className="text-gray-400"><MoreHorizontal size={20} /></button>
-          </div>
-        </div>
-
-        <div className="px-4 pb-3">{renderPostContent(post)}</div>
-
-        {post.mediaUrl && post.mediaType === 'image' && (
-          <div className="w-full max-h-96 overflow-hidden bg-gray-100">
-            <img src={post.mediaUrl} alt="Post Media" className="w-full h-full max-h-96 object-cover" />
-          </div>
-        )}
-        {post.mediaUrl && post.mediaType === 'video' && (
-          <div className="w-full max-h-96 overflow-hidden bg-black">
-            <video src={post.mediaUrl} controls className="w-full h-full max-h-96" />
-          </div>
-        )}
-
-        <div className="px-4 py-2 flex items-center justify-between text-[10px] text-gray-500 border-b border-gray-100">
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1">
-              <span className="bg-[#00A3FF] text-white rounded-full w-4 h-4 flex items-center justify-center text-[8px]"><Heart size={10} className="fill-white" /></span>
-              <span className="ml-0.5 font-medium">{post.likes?.length || 0}</span>
-            </div>
-          </div>
-          <div className="flex gap-2 font-medium">
-            <span>{post.comments?.length || 0} comments</span> • <span>{post.shares || 0} shares</span>
-          </div>
-        </div>
-
-        <div className="px-2 py-1 flex items-center justify-between">
-          <button className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition ${isLiked ? 'text-[#00A3FF] bg-blue-50' : 'text-gray-600 hover:bg-gray-50'}`}>
-            {isLiked ? <Heart size={16} className="fill-[#00A3FF]" /> : <Heart size={16} />} Like
-          </button>
-          <button className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><MessageCircle size={16} /> Comment</button>
-          <button className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><Share size={16} /> Share</button>
-          <button className={`px-3 py-2 transition ${isSaved ? 'text-[#00A3FF]' : 'text-gray-400 hover:text-gray-600'}`}><Bookmark size={16} className={isSaved ? 'fill-[#00A3FF]' : ''} /></button>
-        </div>
-      </div>
-    );
+  const handlePostDelete = (postId) => {
+    const keepPost = (post) => String(post._id) !== String(postId);
+    setPosts((prev) => prev.filter(keepPost));
+    setSavedPosts((prev) => prev.filter(keepPost));
   };
 
   // ✅ Tab configuration
@@ -641,7 +525,17 @@ export default function Profile() {
                     <p className="text-gray-500 text-sm">You haven't posted anything yet.</p>
                   </div>
                 ) : (
-                  posts.map(post => renderPostCard(post, true))
+                  posts.map((post) => (
+                    <PostCard
+                      key={post._id}
+                      post={post}
+                      currentUser={user}
+                      token={token}
+                      onUpdate={handlePostUpdate}
+                      onDelete={handlePostDelete}
+                      showVisibilityControl
+                    />
+                  ))
                 )}
               </motion.div>
             )}
@@ -668,7 +562,16 @@ export default function Profile() {
                     <p className="text-gray-400 text-xs mt-1">Posts you save will appear here.</p>
                   </div>
                 ) : (
-                  savedPosts.map(post => renderPostCard(post, false))
+                  savedPosts.map((post) => (
+                    <PostCard
+                      key={post._id}
+                      post={post}
+                      currentUser={user}
+                      token={token}
+                      onUpdate={handlePostUpdate}
+                      onDelete={handlePostDelete}
+                    />
+                  ))
                 )}
               </motion.div>
             )}

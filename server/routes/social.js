@@ -25,6 +25,8 @@ router.get('/business/dashboard', requireAuth, businessController.getBusinessDas
 router.post('/posts', requireAuth, upload.single('media'), socialController.createPost);
 router.get('/posts', requireAuth, socialController.getPosts);
 router.get('/posts/user/:id', requireAuth, socialController.getUserPosts);
+router.patch('/posts/:id', requireAuth, socialController.updatePost);
+router.delete('/posts/:id', requireAuth, socialController.deletePost);
 router.patch('/posts/:id/visibility', requireAuth, socialController.updatePostVisibility);
 router.put('/posts/:id/like', requireAuth, socialController.toggleLike);
 router.put('/posts/:id/save', requireAuth, socialController.toggleSave);
