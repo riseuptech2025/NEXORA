@@ -1,14 +1,21 @@
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
-async function request(path, { method = 'GET', body, token } = {}) {
-  const headers = { 'Content-Type': 'application/json' };
+async function request(path, { method = 'GET', body, token, formData } = {}) {
+  const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
+
+  let requestBody;
+  if (formData !== undefined) {
+    requestBody = formData;
+  } else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    requestBody = JSON.stringify(body);
+  }
 
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers,
-    // 👇 Ensure this is stringified
-    body: body ? JSON.stringify(body) : undefined, 
+    body: requestBody,
   });
 
   const data = await res.json().catch(() => ({}));
@@ -31,16 +38,8 @@ export const api = {
   getMyApplications: (token) =>
   request('/api/social/applications/my', { token }),
 // Feedback
-submitFeedback: async (formData, token) => {
-  const res = await fetch(`${import.meta.env.VITE_API_URL}/api/feedback`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-    body: formData,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Failed to submit feedback');
-  return data;
-},
+submitFeedback: (formData, token) =>
+  request('/api/feedback', { method: 'POST', formData, token }),
 getMyFeedback: (token) => request('/api/feedback/my', { token }),
 getMySavedPosts: (token) =>
   request('/api/social/posts/saved/my', { token }),
@@ -53,6 +52,12 @@ getMySavedPosts: (token) =>
   addComment: (id, text, token) => request(`/api/social/posts/${id}/comment`, { method: 'POST', body: { text }, token }),
   sharePost: (id, token) => request(`/api/social/posts/${id}/share`, { method: 'PUT', token }),
   toggleSave: (id, token) => request(`/api/social/posts/${id}/save`, { method: 'PUT', token }),
+  updatePostVisibility: (postId, visibility, token) =>
+    request(`/api/social/posts/${postId}/visibility`, {
+      method: 'PATCH',
+      body: { visibility },
+      token,
+    }),
   updateSettings: (settings, token) => request('/api/social/settings', { method: 'PUT', body: { settings }, token }),
   getMyBusiness: (token) => request('/api/social/business/my', { token }),
   registerBusiness: (data, token) => request('/api/social/business/register', { method: 'POST', body: data, token }),
@@ -69,50 +74,15 @@ getMySavedPosts: (token) =>
   getStories: (token) => request('/api/social/stories', { token }),
   getNetwork: (token) => request('/api/social/network', { token }),
   updateProfile: (data, token) => request('/api/auth/update-profile', { method: 'PUT', body: data, token }),
-  createStory: async (formData, token) => {
-    const res = await fetch(`${import.meta.env.VITE_API_URL}/api/social/stories`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: formData,
-    });
-    if (!res.ok) throw new Error('Story creation failed');
-    return res.json();
-  },
-  // Note: For FormData upload, we need a special fetch call
+  createStory: (formData, token) =>
+    request('/api/social/stories', { method: 'POST', formData, token }),
 
-  createPost: async (formData, token) => {
-    const res = await fetch(`${import.meta.env.VITE_API_URL}/api/social/posts`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: formData,
-    });
-    if (!res.ok) throw new Error('Post creation failed');
-    return res.json();
-  },
-   uploadBusinessDoc: async (file, token) => {
+  createPost: (formData, token) =>
+    request('/api/social/posts', { method: 'POST', formData, token }),
+  uploadBusinessDoc: (file, token) => {
     const formData = new FormData();
     formData.append('file', file);
-    
-    const res = await fetch(`${import.meta.env.VITE_API_URL}/api/social/business/upload`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: formData,
-    });
-
-    if (!res.ok) {
-      const errorData = await res.json().catch(() => ({}));
-      throw new Error(errorData.error || 'Upload failed');
-    }
-    return res.json();
+    return request('/api/social/business/upload', { method: 'POST', formData, token });
   },
 
-  // Add these to your existing api object
-// ✅ AFTER — add /social
-updatePostVisibility: (postId, visibility, token) =>
-  request(`/api/social/posts/${postId}/visibility`, {
-    method: 'PATCH',
-    body: { visibility },
-    token,
-  }),
-  updateProfile: (data, token) => request('/api/auth/update-profile', { method: 'PUT', body: data, token }),
 };

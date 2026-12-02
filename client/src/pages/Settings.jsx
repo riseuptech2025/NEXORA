@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 
 export default function Settings() {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, setUser } = useAuth();
   const token = localStorage.getItem('nexora_token');
 
   // Initialize state with user's current settings or defaults
@@ -27,7 +27,10 @@ export default function Settings() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await api.updateSettings({ notifications }, token);
+      const res = await api.updateSettings({ notifications }, token);
+if (setUser && user) {
+  setUser({ ...user, settings: { ...user.settings, notifications } });
+}
       alert('Settings saved successfully!');
     } catch (err) {
       alert('Failed to save settings');

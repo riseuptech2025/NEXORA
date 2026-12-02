@@ -1,188 +1,230 @@
+// server/controllers/socialController.js
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Post = require('../models/Post');
 const Application = require('../models/Application');
-const cloudinary = require('cloudinary').v2;
 const Business = require('../models/Business');
-const Story = require('../models/Story'); 
-const Job = require('../models/Job'); 
+const Story = require('../models/Story');
+const Job = require('../models/Job');
+const cloudinary = require('cloudinary').v2;
+const { includesId, removeId } = require('../utils/arrayHelpers');
 
-// Configure Cloudinary
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-// --- 1. FOLLOW / UNFOLLOW ---
+// ---------- helpers ----------
+function uploadBufferToCloudinary(buffer, folder) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { resource_type: 'auto', folder },
+      (err, result) => (err ? reject(err) : resolve(result))
+    );
+    stream.end(buffer);
+  });
+}
+
+// ============================================================
+// FOLLOW
+// ============================================================
 exports.toggleFollow = async (req, res) => {
   try {
-    const targetUserId = req.params.id;
-    const currentUserId = req.userId;
+    const targetUserId = String(req.params.id || '');
+    const currentUserId = String(req.userId || '');
 
-    if (targetUserId === currentUserId) return res.status(400).json({ error: "You can't follow yourself" });
-
-    const targetUser = await User.findById(targetUserId);
-    const currentUser = await User.findById(currentUserId);
-
-    const isFollowing = currentUser.following.includes(targetUserId);
-
-    if (isFollowing) {
-      // Unfollow
-      currentUser.following.pull(targetUserId);
-      targetUser.followers.pull(currentUserId);
-    } else {
-      // Follow
-      currentUser.following.push(targetUserId);
-      targetUser.followers.push(currentUserId);
-      
-      if (targetUser.settings?.notifications?.newFollowers !== false) {
-        targetUser.notifications.push({
-          type: 'follow',
-          sender: currentUserId,
-          message: `${currentUser.name} started following you.`
-        });
-      }
+    if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+      return res.status(400).json({ error: 'Invalid user id' });
+    }
+    if (targetUserId === currentUserId) {
+      return res.status(400).json({ error: "You can't follow yourself" });
     }
 
-    await currentUser.save();
-    await targetUser.save();
+    const [targetUser, currentUser] = await Promise.all([
+      User.findById(targetUserId).select('_id settings name'),
+      User.findById(currentUserId).select('_id following name'),
+    ]);
+    if (!targetUser) return res.status(404).json({ error: 'Target user not found' });
+    if (!currentUser) return res.status(401).json({ error: 'Your account not found' });
 
-    res.status(200).json({ success: true, isFollowing: !isFollowing });
+    const alreadyFollowing = includesId(currentUser.following, targetUserId);
+
+    if (alreadyFollowing) {
+      await Promise.all([
+        User.updateOne({ _id: currentUserId }, { $pull: { following: targetUserId } }),
+        User.updateOne({ _id: targetUserId }, { $pull: { followers: currentUserId } }),
+      ]);
+      return res.status(200).json({ success: true, isFollowing: false });
+    }
+
+    const followResult = await User.updateOne(
+      { _id: currentUserId },
+      { $addToSet: { following: targetUserId } }
+    );
+    if (followResult.matchedCount === 0) {
+      return res.status(401).json({ error: 'Your account not found' });
+    }
+
+    if (followResult.modifiedCount === 0) {
+      return res.status(200).json({ success: true, isFollowing: true });
+    }
+
+    const updates = [
+      User.updateOne({ _id: targetUserId }, { $addToSet: { followers: currentUserId } }),
+    ];
+
+    if (targetUser.settings?.notifications?.newFollowers !== false) {
+      updates.push(
+        User.updateOne(
+          { _id: targetUserId },
+          {
+            $push: {
+              notifications: {
+                type: 'follow',
+                sender: currentUserId,
+                message: `${currentUser.name} started following you.`,
+                isRead: false,
+                createdAt: new Date(),
+              },
+            },
+          }
+        )
+      );
+    }
+
+    await Promise.all(updates);
+    return res.status(200).json({ success: true, isFollowing: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('toggleFollow error:', err);
+    return res.status(500).json({
+      error: err.message || 'Failed to toggle follow',
+      stack: process.env.NODE_ENV !== 'production' ? err.stack : undefined,
+    });
   }
 };
 
-// --- 2. GET USER PROFILE WITH MUTUAL FRIENDS ---
+// ============================================================
+// GET PROFILE (with mutuals + relationship + posts)
+// FIX: added posts (was missing → ProfileView was empty)
+// ============================================================
 exports.getUserProfile = async (req, res) => {
   try {
     const targetUserId = req.params.id;
-    const currentUserId = req.userId; // Assuming auth middleware
+    const currentUserId = String(req.userId);
 
     const targetUser = await User.findById(targetUserId)
       .select('-password -notifications')
-      .populate('followers', 'name occupation profileImageUrl')  // ← ADD
-      .populate('following', 'name occupation profileImageUrl'); // ← ADD
-
-    const currentUser = await User.findById(currentUserId);
+      .populate('followers', 'name occupation profileImageUrl')
+      .populate('following', 'name occupation profileImageUrl');
     if (!targetUser) return res.status(404).json({ error: 'User not found' });
 
-    // Calculate Mutual Friends
-    const currentFollowing = currentUser.following.map(id => id.toString());
-    const targetFollowers = targetUser.followers.map(user => user._id.toString());
-    const mutualFriends = targetUser.followers.filter(user => 
-      currentFollowing.includes(user._id.toString()) && user._id.toString() !== currentUserId
+    const currentUser = await User.findById(currentUserId).select('following');
+    if (!currentUser) return res.status(404).json({ error: 'Viewer not found' });
+
+    const currentFollowingSet = new Set(
+      (currentUser.following || []).map((id) => String(id))
+    );
+    const targetFollowerSet = new Set(
+      (targetUser.followers || []).map((u) => String(u._id || u))
     );
 
-    // Relationship Status
-    const isFollowing = currentFollowing.includes(targetUserId);
-    const isFollower = targetUser.following.some(user => user._id.toString() === currentUserId); // Do they follow me?
+    const isFollowing = currentFollowingSet.has(String(targetUserId));
+    const isFollower = targetFollowerSet.has(currentUserId);
+
     let relationship = 'None';
     if (isFollowing && isFollower) relationship = 'Companion';
     else if (isFollowing) relationship = 'Following';
     else if (isFollower) relationship = 'Follower';
 
-    res.status(200).json({
+    const mutualFriends = (targetUser.followers || []).filter(
+      (u) => currentFollowingSet.has(String(u._id)) && String(u._id) !== currentUserId
+    );
+
+    // FIX: return visibility-aware posts so ProfileView can render them
+    const isOwner = String(targetUserId) === currentUserId;
+    const postQuery = { author: targetUserId };
+    if (!isOwner) postQuery.visibility = { $ne: 'private' };
+
+    let posts = await Post.find(postQuery)
+      .populate('author', 'name occupation profileImageUrl')
+      .populate('comments.user', 'name profileImageUrl')
+      .sort({ createdAt: -1 });
+
+    if (!isOwner) {
+      posts = posts.filter((p) => {
+        if (p.visibility === 'public') return true;
+        if (p.visibility === 'private') return false;
+        if (p.visibility === 'companions') {
+          return currentFollowingSet.has(String(p.author._id || p.author))
+              && targetFollowerSet.has(currentUserId);
+        }
+        return true;
+      });
+    }
+
+    return res.status(200).json({
       user: targetUser,
       isFollowing,
       relationship,
-      mutualFriends
+      mutualFriends,
+      posts,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- 3. GET SUGGESTIONS (Mutual Friends Algorithm) ---
+// ============================================================
+// SUGGESTIONS
+// FIX: mutual count now actually works
+// ============================================================
 exports.getSuggestions = async (req, res) => {
   try {
-    const currentUser = await User.findById(req.userId).populate('following');
-    
-    // Get IDs of people I already follow + myself
-    const excludedIds = [...currentUser.following.map(u => u._id.toString()), req.userId];
+    const currentUser = await User.findById(req.userId).select('following');
+    if (!currentUser) return res.status(404).json({ error: 'User not found' });
 
-    // Find users I don't follow
+    const followingSet = new Set(
+      (currentUser.following || []).map((id) => String(id))
+    );
+    const excludedIds = [...followingSet, String(req.userId)];
+
     const potentialUsers = await User.find({ _id: { $nin: excludedIds } })
-      .select('name occupation followers profileImageUrl') 
+      .select('name occupation followers profileImageUrl')
       .limit(20);
 
-    // Sort by number of mutual connections
-    const suggestions = potentialUsers.map(user => {
-      const mutuals = user.followers.filter(f => currentUser.following.includes(f));
-      return { ...user.toObject(), mutualCount: mutuals.length };
-    }).sort((a, b) => b.mutualCount - a.mutualCount).slice(0, 5);
+    const suggestions = potentialUsers
+      .map((u) => {
+        const mutualCount = (u.followers || []).filter((f) =>
+          followingSet.has(String(f))
+        ).length;
+        return { ...u.toObject(), mutualCount };
+      })
+      .sort((a, b) => b.mutualCount - a.mutualCount)
+      .slice(0, 5);
 
-    res.status(200).json(suggestions);
+    return res.status(200).json(suggestions);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- 4. CREATE POST (With Cloudinary Upload) ---
-// exports.createPost = async (req, res) => {
-//   try {
-//     const { content } = req.body;
-//     let mediaUrl = '';
-//     let mediaType = 'none';
-
-//     if (req.file) {
-//       // Upload to Cloudinary using a Promise wrapper for memory storage
-//       const result = await new Promise((resolve, reject) => {
-//         const uploadStream = cloudinary.uploader.upload_stream(
-//           { resource_type: 'auto', folder: 'nexora_posts' },
-//           (error, result) => {
-//             if (error) reject(error);
-//             else resolve(result);
-//           }
-//         );
-//         uploadStream.end(req.file.buffer);
-//       });
-
-//       mediaUrl = result.secure_url;
-//       // Determine media type
-//       if (result.resource_type === 'image') mediaType = 'image';
-//       else if (result.resource_type === 'video') mediaType = 'video';
-//       else mediaType = 'pdf';
-//     }
-
-//     const post = await Post.create({
-//       author: req.userId,
-//       content,
-//       mediaUrl,
-//       mediaType
-//     });
-
-//     const populatedPost = await Post.findById(post._id).populate('author', 'name occupation');
-
-//     res.status(201).json(populatedPost);
-//   } catch (err) {
-//   console.error("CREATE POST ERROR:", err);
-//   res.status(500).json({ error: err.message });
-// }
-// };
-// --- 4. CREATE POST (With Cloudinary Upload) ---
+// ============================================================
+// CREATE POST
+// ============================================================
 exports.createPost = async (req, res) => {
   try {
     const { content, visibility } = req.body;
-
     const allowedVisibility = ['public', 'private', 'companions'];
-    const finalVisibility = allowedVisibility.includes(visibility) ? visibility : 'public';
+    const finalVisibility = allowedVisibility.includes(visibility)
+      ? visibility
+      : 'public';
 
     let mediaUrl = '';
     let mediaType = 'none';
 
     if (req.file) {
-      const result = await new Promise((resolve, reject) => {
-        const uploadStream = cloudinary.uploader.upload_stream(
-          { resource_type: 'auto', folder: 'nexora_posts' },
-          (error, result) => {
-            if (error) reject(error);
-            else resolve(result);
-          }
-        );
-        uploadStream.end(req.file.buffer);
-      });
-
+      const result = await uploadBufferToCloudinary(req.file.buffer, 'nexora_posts');
       mediaUrl = result.secure_url;
       if (result.resource_type === 'image') mediaType = 'image';
       else if (result.resource_type === 'video') mediaType = 'video';
@@ -194,221 +236,28 @@ exports.createPost = async (req, res) => {
       content,
       mediaUrl,
       mediaType,
-      visibility: finalVisibility, // ✅ save it
+      visibility: finalVisibility,
     });
 
-    const populatedPost = await Post.findById(post._id).populate('author', 'name occupation profileImageUrl');
-
-    res.status(201).json(populatedPost);
+    const populated = await Post.findById(post._id).populate(
+      'author',
+      'name occupation profileImageUrl'
+    );
+    return res.status(201).json(populated);
   } catch (err) {
-    console.error("CREATE POST ERROR:", err);
-    res.status(500).json({ error: err.message });
+    console.error('CREATE POST ERROR:', err);
+    return res.status(500).json({ error: err.message });
   }
 };
 
-
-// --- GET POSTS (With Tabs Logic + Visibility) ---
+// ============================================================
+// GET POSTS (single definition — removes dead code)
+// ============================================================
 exports.getPosts = async (req, res) => {
   try {
     const { tab } = req.query;
     const userId = req.userId;
 
-    // Following tab — public + companions only
-    if (tab === 'following') {
-      const currentUser = await User.findById(userId).select('following');
-      const posts = await Post.find({
-        author: { $in: currentUser.following },
-        visibility: { $in: ['public', 'companions'] },
-      })
-        .populate('author', 'name occupation profileImageUrl')
-        .populate('comments.user', 'name')
-        .sort({ createdAt: -1 })
-        .limit(50);
-      return res.status(200).json(posts);
-    }
-
-    // Trending — public only
-    if (tab === 'trending') {
-      const posts = await Post.aggregate([
-        { $match: { visibility: 'public' } },   // ✅ KEY FILTER
-        // ... rest
-      ]);
-      return res.status(200).json(posts);
-    }
-
-    // For You — public only
-    const posts = await Post.find({ visibility: 'public' })   // ✅ KEY FILTER
-      .populate('comments.user', 'name profileImageUrl')
-      // .populate('comments.user', 'name')
-      .sort({ createdAt: -1 })
-      .limit(50);
-
-    res.status(200).json(posts);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-};
-
-
-
-// --- GET POSTS BY USER ID (Visibility-aware) ---
-exports.getUserPosts = async (req, res) => {
-  try {
-    const targetUserId = req.params.id;
-    const viewerId = req.userId;
-    const isOwner = String(targetUserId) === String(viewerId);
-
-    const query = { author: targetUserId };
-
-    // Non-owners never see private posts
-    if (!isOwner) {
-      query.visibility = { $ne: 'private' };
-    }
-
-    const posts = await Post.find(query)
-      .populate('author', 'name occupation profileImageUrl')
-      .populate('comments.user', 'name profileImageUrl')  
-      .sort({ createdAt: -1 });
-
-    // Companions check: is viewer a mutual follower of author?
-    if (!isOwner) {
-      const [viewer, author] = await Promise.all([
-        User.findById(viewerId).select('following'),
-        User.findById(targetUserId).select('followers'),
-      ]);
-
-      const viewerFollowing = (viewer?.following || []).map(String);
-      const authorFollowers = (author?.followers || []).map(String);
-
-      const filtered = posts.filter((p) => {
-        if (p.visibility === 'public') return true;
-        if (p.visibility === 'private') return false; // not owner
-        if (p.visibility === 'companions') {
-          // Mutual follow = companion
-          return viewerFollowing.includes(String(p.author._id))
-              && authorFollowers.includes(String(viewerId));
-        }
-        return true;
-      });
-
-      return res.status(200).json(filtered);
-    }
-
-    // Owner sees everything (including private)
-    return res.status(200).json(posts);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-};
-
-
-// --- UPDATE POST VISIBILITY (Owner only) ---
-// exports.updatePostVisibility = async (req, res) => {
-//   try {
-//     const { id } = req.params;
-//     const { visibility } = req.body;
-
-//     const allowed = ['public', 'private', 'companions'];
-//     if (!allowed.includes(visibility)) {
-//       return res.status(400).json({ error: 'Invalid visibility value' });
-//     }
-
-//     const post = await Post.findById(id);
-//     if (!post) return res.status(404).json({ error: 'Post not found' });
-
-//     if (String(post.author) !== String(req.userId)) {
-//       return res.status(403).json({ error: 'You can only change visibility of your own posts' });
-//     }
-
-//     post.visibility = visibility;
-//     await post.save();
-
-//     res.status(200).json({ success: true, visibility: post.visibility });
-//   } catch (err) {
-//     res.status(500).json({ error: err.message });
-//   }
-// };
-exports.updatePostVisibility = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { visibility } = req.body;
-
-    const allowed = ['public', 'private', 'companions'];
-    if (!allowed.includes(visibility)) {
-      return res.status(400).json({ error: 'Invalid visibility value' });
-    }
-
-    const post = await Post.findById(id);
-    if (!post) return res.status(404).json({ error: 'Post not found' });
-
-    if (String(post.author) !== String(req.userId)) {
-      return res.status(403).json({ error: 'You can only change visibility of your own posts' });
-    }
-
-    post.visibility = visibility;
-    await post.save();
-
-    res.status(200).json({ success: true, visibility: post.visibility });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-};
-
-
-// --- GET MY NOTIFICATIONS ---
-exports.getNotifications = async (req, res) => {
-  try {
-    const user = await User.findById(req.userId)
-      .populate('notifications.sender', 'name')
-      .select('notifications');
-      
-    // Sort notifications newest first
-    const sorted = user.notifications.sort((a, b) => b.createdAt - a.createdAt);
-    res.status(200).json(sorted);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-};
-
-// --- MARK NOTIFICATIONS AS READ ---
-exports.markNotificationsRead = async (req, res) => {
-  try {
-    await User.updateOne(
-      { _id: req.userId },
-      { $set: { "notifications.$[].isRead": true } }
-    );
-    res.status(200).json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-};
-
-// --- UPDATE SETTINGS ---
-exports.updateSettings = async (req, res) => {
-  try {
-    const { settings } = req.body;
-    const user = await User.findByIdAndUpdate(
-      req.userId,
-      { $set: { settings } },
-      { new: true }
-    );
-    res.status(200).json({ success: true, settings: user.settings });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-};
-
-// ... existing imports ...
-
-// --- GET POSTS (With Tabs Logic) ---
-exports.getPosts = async (req, res) => {
-  try {
-    const { tab } = req.query; // 'foryou', 'following', 'trending'
-    const userId = req.userId; // Provided by auth middleware
-
-    let query = {};
-
-    // 1. Following Tab: Only show posts from people the user follows
     if (tab === 'following') {
       const currentUser = await User.findById(userId).select('following');
       if (!currentUser) return res.status(404).json({ error: 'User not found' });
@@ -417,16 +266,15 @@ exports.getPosts = async (req, res) => {
         author: { $in: currentUser.following },
         visibility: { $in: ['public', 'companions'] },
       })
-        .populate('author', 'name occupation profileImageUrl')  // ✅ ADD
-        .populate('comments.user', 'name profileImageUrl')       // ✅ ADD
+        .populate('author', 'name occupation profileImageUrl')
+        .populate('comments.user', 'name profileImageUrl')
         .sort({ createdAt: -1 })
         .limit(50);
 
       return res.status(200).json(posts);
     }
 
-    // 2. Trending Tab: Sort by most likes + comments + shares + views
-     if (tab === 'trending') {
+    if (tab === 'trending') {
       const posts = await Post.aggregate([
         { $match: { visibility: 'public' } },
         {
@@ -445,485 +293,542 @@ exports.getPosts = async (req, res) => {
         { $limit: 50 },
       ]);
 
-      const populatedPosts = await Post.populate(posts, [
-        { path: 'author', select: 'name occupation profileImageUrl' },  // ✅
-        { path: 'comments.user', select: 'name profileImageUrl' },      // ✅
+      const populated = await Post.populate(posts, [
+        { path: 'author', select: 'name occupation profileImageUrl' },
+        { path: 'comments.user', select: 'name profileImageUrl' },
       ]);
-
-      return res.status(200).json(populatedPosts);
+      return res.status(200).json(populated);
     }
 
-
-    // 3. For You Tab (Default): Show all posts sorted by newest
     const posts = await Post.find({ visibility: 'public' })
-      .populate('author', 'name occupation profileImageUrl')  // ✅ ADD THIS
-      .populate('comments.user', 'name profileImageUrl')      // ✅ ADD THIS (single call!)
+      .populate('author', 'name occupation profileImageUrl')
+      .populate('comments.user', 'name profileImageUrl')
       .sort({ createdAt: -1 })
       .limit(50);
 
-    res.status(200).json(posts);
+    return res.status(200).json(posts);
   } catch (err) {
     console.error('Get posts error:', err);
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- ADD NEW: INCREMENT VIEW (Optional, for better trending) ---
+// ============================================================
+// GET POSTS BY USER
+// ============================================================
+exports.getUserPosts = async (req, res) => {
+  try {
+    const targetUserId = req.params.id;
+    const viewerId = String(req.userId);
+    const isOwner = targetUserId === viewerId;
+
+    const query = { author: targetUserId };
+    if (!isOwner) query.visibility = { $ne: 'private' };
+
+    const posts = await Post.find(query)
+      .populate('author', 'name occupation profileImageUrl')
+      .populate('comments.user', 'name profileImageUrl')
+      .sort({ createdAt: -1 });
+
+    if (isOwner) return res.status(200).json(posts);
+
+    const [viewer, author] = await Promise.all([
+      User.findById(viewerId).select('following'),
+      User.findById(targetUserId).select('followers'),
+    ]);
+    const viewerFollowingSet = new Set((viewer?.following || []).map(String));
+    const authorFollowerSet = new Set((author?.followers || []).map(String));
+
+    const filtered = posts.filter((p) => {
+      if (p.visibility === 'public') return true;
+      if (p.visibility === 'private') return false;
+      if (p.visibility === 'companions') {
+        return viewerFollowingSet.has(String(p.author._id || p.author))
+            && authorFollowerSet.has(viewerId);
+      }
+      return true;
+    });
+
+    return res.status(200).json(filtered);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+// ============================================================
+// UPDATE POST VISIBILITY
+// ============================================================
+exports.updatePostVisibility = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { visibility } = req.body;
+    const allowed = ['public', 'private', 'companions'];
+    if (!allowed.includes(visibility)) {
+      return res.status(400).json({ error: 'Invalid visibility value' });
+    }
+
+    const post = await Post.findById(id);
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (String(post.author) !== String(req.userId)) {
+      return res.status(403).json({ error: 'You can only change your own posts' });
+    }
+
+    post.visibility = visibility;
+    await post.save();
+    return res.status(200).json({ success: true, visibility: post.visibility });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+// ============================================================
+// NOTIFICATIONS
+// ============================================================
+exports.getNotifications = async (req, res) => {
+  try {
+    const user = await User.findById(req.userId)
+      .populate('notifications.sender', 'name profileImageUrl')
+      .select('notifications');
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    const sorted = user.notifications
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 100);
+    return res.status(200).json(sorted);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.markNotificationsRead = async (req, res) => {
+  try {
+    await User.updateOne(
+      { _id: req.userId },
+      { $set: { 'notifications.$[].isRead': true } }
+    );
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.updateSettings = async (req, res) => {
+  try {
+    const { settings } = req.body;
+    if (!settings || typeof settings !== 'object') {
+      return res.status(400).json({ error: 'settings object required' });
+    }
+    const user = await User.findByIdAndUpdate(
+      req.userId,
+      { $set: { settings } },
+      { new: true }
+    );
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    return res.status(200).json({ success: true, settings: user.settings });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+// ============================================================
+// ENGAGEMENT
+// ============================================================
 exports.incrementView = async (req, res) => {
   try {
     await Post.findByIdAndUpdate(req.params.id, { $inc: { views: 1 } });
-    res.status(200).json({ success: true });
+    return res.status(200).json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
-
-
 
 exports.toggleLike = async (req, res) => {
   try {
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ error: 'Post not found' });
 
-    const isLiked = post.likes.includes(req.userId);
+    // FIX: reliable toggle
+    const isLiked = includesId(post.likes, req.userId);
+    post.likes = isLiked
+      ? removeId(post.likes, req.userId)
+      : [...post.likes, req.userId];
 
-    if (isLiked) {
-      post.likes.pull(req.userId);
-    } else {
-      post.likes.push(req.userId);
-      
-      // Add notification to post author (if not liking own post)
-      if (post.author.toString() !== req.userId.toString()) {
-        const currentUser = await User.findById(req.userId);
-        await User.findByIdAndUpdate(post.author, {
-          $push: {
-            notifications: {
-              type: 'like',
-              sender: req.userId,
-              message: `${currentUser.name} liked your post.`,
-              isRead: false
-            }
-          }
-        });
-      }
+    if (!isLiked && String(post.author) !== String(req.userId)) {
+      const currentUser = await User.findById(req.userId).select('name');
+      await User.findByIdAndUpdate(post.author, {
+        $push: {
+          notifications: {
+            type: 'like',
+            sender: req.userId,
+            message: `${currentUser.name} liked your post.`,
+            isRead: false,
+          },
+        },
+      });
     }
 
     await post.save();
-    res.status(200).json({ isLiked: !isLiked, likesCount: post.likes.length });
+    return res
+      .status(200)
+      .json({ isLiked: !isLiked, likesCount: post.likes.length });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- ADD COMMENT ---
 exports.addComment = async (req, res) => {
   try {
     const { text } = req.body;
-    if (!text) return res.status(400).json({ error: 'Comment text is required' });
-
+    if (!text || !text.trim()) {
+      return res.status(400).json({ error: 'Comment text is required' });
+    }
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ error: 'Post not found' });
 
-    const newComment = {
-      user: req.userId,
-      text: text,
-      createdAt: new Date()
-    };
-
-    post.comments.push(newComment);
+    post.comments.push({ user: req.userId, text: text.trim() });
     await post.save();
 
-    // Populate user info for the new comment to send back to frontend
-    const populatedPost = await Post.findById(post._id).populate('comments.user', 'name');
-    const addedComment = populatedPost.comments[populatedPost.comments.length - 1];
+    const populated = await Post.findById(post._id).populate(
+      'comments.user',
+      'name profileImageUrl'
+    );
+    const addedComment = populated.comments[populated.comments.length - 1];
 
-    // Notify post author
-    if (post.author.toString() !== req.userId.toString()) {
-      const currentUser = await User.findById(req.userId);
+    if (String(post.author) !== String(req.userId)) {
+      const currentUser = await User.findById(req.userId).select('name');
       await User.findByIdAndUpdate(post.author, {
         $push: {
           notifications: {
             type: 'comment',
             sender: req.userId,
             message: `${currentUser.name} commented on your post.`,
-            isRead: false
-          }
-        }
+            isRead: false,
+          },
+        },
       });
     }
 
-    res.status(201).json({ comment: addedComment, commentsCount: post.comments.length });
+    return res
+      .status(201)
+      .json({ comment: addedComment, commentsCount: post.comments.length });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- SHARE POST ---
 exports.sharePost = async (req, res) => {
   try {
-    const post = await Post.findById(req.params.id);
+    const post = await Post.findByIdAndUpdate(
+      req.params.id,
+      { $inc: { shares: 1 } },
+      { new: true }
+    );
     if (!post) return res.status(404).json({ error: 'Post not found' });
 
-    post.shares += 1;
-    await post.save();
-
-    // Notify post author
-    if (post.author.toString() !== req.userId.toString()) {
-      const currentUser = await User.findById(req.userId);
+    if (String(post.author) !== String(req.userId)) {
+      const currentUser = await User.findById(req.userId).select('name');
       await User.findByIdAndUpdate(post.author, {
         $push: {
           notifications: {
             type: 'share',
             sender: req.userId,
             message: `${currentUser.name} shared your post.`,
-            isRead: false
-          }
-        }
+            isRead: false,
+          },
+        },
       });
     }
 
-    res.status(200).json({ sharesCount: post.shares });
+    return res.status(200).json({ sharesCount: post.shares });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- TOGGLE SAVE (Bookmark) ---
 exports.toggleSave = async (req, res) => {
   try {
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ error: 'Post not found' });
 
-    const isSaved = post.saves.includes(req.userId);
-
-    if (isSaved) {
-      post.saves.pull(req.userId);
-    } else {
-      post.saves.push(req.userId);
-    }
+    const isSaved = includesId(post.saves, req.userId);
+    post.saves = isSaved
+      ? removeId(post.saves, req.userId)
+      : [...post.saves, req.userId];
 
     await post.save();
-    res.status(200).json({ isSaved: !isSaved });
+    return res.status(200).json({ isSaved: !isSaved });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-
-// --- GET ALL JOBS (For Users to Browse) ---
+// ============================================================
+// JOBS
+// ============================================================
 exports.getAllJobs = async (req, res) => {
   try {
-    // Import Job and Business models at the top of the file if not already done
-    const Job = require('../models/Job');
-    const Business = require('../models/Business');
-
-    // Fetch jobs and populate the business details
     const jobs = await Job.find({ status: 'Open' })
-      .populate({
-        path: 'business',
-        select: 'brandName legalName logoUrl status'
-      })
-      .populate('comments.user', 'name profileImageUrl') 
+      .populate({ path: 'business', select: 'brandName legalName logoUrl status' })
+      .populate('comments.user', 'name profileImageUrl')
       .sort({ createdAt: -1 });
-
-    res.status(200).json(jobs);
+    return res.status(200).json(jobs);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- GET SINGLE JOB DETAILS (With Related Jobs) ---
 exports.getJobDetails = async (req, res) => {
   try {
     const job = await Job.findById(req.params.id)
-      .populate('business', 'brandName legalName logoUrl description website fullAddress companyEmail contactNumber status')
-      .populate('comments.user', 'name profileImageUrl'); 
-
+      .populate(
+        'business',
+        'brandName legalName logoUrl description website fullAddress companyEmail contactNumber status'
+      )
+      .populate('comments.user', 'name profileImageUrl');
     if (!job) return res.status(404).json({ error: 'Job not found' });
 
-    // Fetch Related Jobs (same category or same business, excluding current job)
     const relatedJobs = await Job.find({
       _id: { $ne: job._id },
       status: 'Open',
-      $or: [
-        { category: job.category },
-        { business: job.business._id }
-      ]
+      $or: [{ category: job.category }, { business: job.business._id }],
     })
-    .populate('business', 'brandName legalName logoUrl')
-    .limit(3);
+      .populate('business', 'brandName legalName logoUrl')
+      .limit(3);
 
-    res.status(200).json({ job, relatedJobs });
+    return res.status(200).json({ job, relatedJobs });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- TOGGLE JOB LIKE ---
 exports.toggleJobLike = async (req, res) => {
   try {
     const job = await Job.findById(req.params.id);
     if (!job) return res.status(404).json({ error: 'Job not found' });
 
-    const isLiked = job.likes.includes(req.userId);
-    if (isLiked) {
-      job.likes.pull(req.userId);
-    } else {
-      job.likes.push(req.userId);
-    }
+    const isLiked = includesId(job.likes, req.userId);
+    job.likes = isLiked
+      ? removeId(job.likes, req.userId)
+      : [...job.likes, req.userId];
+
     await job.save();
-    res.status(200).json({ isLiked: !isLiked, likesCount: job.likes.length });
+    return res
+      .status(200)
+      .json({ isLiked: !isLiked, likesCount: job.likes.length });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- TOGGLE JOB SAVE ---
 exports.toggleJobSave = async (req, res) => {
   try {
     const job = await Job.findById(req.params.id);
     if (!job) return res.status(404).json({ error: 'Job not found' });
 
-    const isSaved = job.saves.includes(req.userId);
-    if (isSaved) {
-      job.saves.pull(req.userId);
-    } else {
-      job.saves.push(req.userId);
-    }
+    const isSaved = includesId(job.saves, req.userId);
+    job.saves = isSaved
+      ? removeId(job.saves, req.userId)
+      : [...job.saves, req.userId];
+
     await job.save();
-    res.status(200).json({ isSaved: !isSaved });
+    return res.status(200).json({ isSaved: !isSaved });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- ADD JOB COMMENT ---
 exports.addJobComment = async (req, res) => {
   try {
     const { text } = req.body;
-    if (!text) return res.status(400).json({ error: 'Comment text required' });
-
+    if (!text || !text.trim()) {
+      return res.status(400).json({ error: 'Comment text required' });
+    }
     const job = await Job.findById(req.params.id);
     if (!job) return res.status(404).json({ error: 'Job not found' });
 
-    job.comments.push({ user: req.userId, text });
+    job.comments.push({ user: req.userId, text: text.trim() });
     await job.save();
 
-    // Populate the new comment to send back
-    const populatedJob = await Job.findById(job._id).populate('comments.user', 'name profileImageUrl');
-    const addedComment = populatedJob.comments[populatedJob.comments.length - 1];
+    const populated = await Job.findById(job._id).populate(
+      'comments.user',
+      'name profileImageUrl'
+    );
+    const added = populated.comments[populated.comments.length - 1];
 
-    res.status(201).json({ comment: addedComment, commentsCount: job.comments.length });
+    return res
+      .status(201)
+      .json({ comment: added, commentsCount: job.comments.length });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- SHARE JOB ---
 exports.shareJob = async (req, res) => {
   try {
-    const job = await Job.findByIdAndUpdate(req.params.id, { $inc: { shares: 1 } }, { new: true });
+    const job = await Job.findByIdAndUpdate(
+      req.params.id,
+      { $inc: { shares: 1 } },
+      { new: true }
+    );
     if (!job) return res.status(404).json({ error: 'Job not found' });
-    res.status(200).json({ sharesCount: job.shares });
+    return res.status(200).json({ sharesCount: job.shares });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-
-// --- CREATE STORY ---
+// ============================================================
+// STORIES
+// ============================================================
 exports.createStory = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Media is required' });
-
-    const result = await new Promise((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        { resource_type: 'auto', folder: 'nexora_stories' },
-        (error, result) => {
-          if (error) reject(error);
-          else resolve(result);
-        }
-      );
-      uploadStream.end(req.file.buffer);
-    });
-
+    const result = await uploadBufferToCloudinary(req.file.buffer, 'nexora_stories');
     const story = await Story.create({
       author: req.userId,
       mediaUrl: result.secure_url,
-      mediaType: result.resource_type === 'video' ? 'video' : 'image'
+      mediaType: result.resource_type === 'video' ? 'video' : 'image',
     });
-
-    res.status(201).json(story);
+    return res.status(201).json(story);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- GET ACTIVE STORIES ---
 exports.getStories = async (req, res) => {
   try {
     const stories = await Story.find()
-      .populate('author', 'name profileImageUrl')   
+      .populate('author', 'name profileImageUrl')
       .sort({ createdAt: -1 });
-    res.status(200).json(stories);
+    return res.status(200).json(stories);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- GET BUSINESS STATUS ---
+// ============================================================
+// BUSINESS
+// ============================================================
 exports.getMyBusiness = async (req, res) => {
   try {
     const business = await Business.findOne({ owner: req.userId });
     if (!business) return res.status(200).json({ hasBusiness: false });
-    
-    res.status(200).json({ hasBusiness: true, business });
+    return res.status(200).json({ hasBusiness: true, business });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-// --- SUBMIT JOB APPLICATION ---
-exports.submitApplication = async (req, res) => {
-  try {
-    const { jobId } = req.params;
-    const userId = req.userId;
-    const data = req.body;
+// FIX: whitelist fields to prevent injection of status/owner/etc.
+const ALLOWED_BUSINESS_FIELDS = [
+  'accountType', 'countryOfRegistration', 'userRole',
+  'legalName', 'brandName', 'registrationNumber', 'registrationDate',
+  'panNumber', 'isVatRegistered', 'vatNumber', 'companyEmail',
+  'contactNumber', 'website', 'logoUrl', 'establishmentYear',
+  'businessCategory', 'businessSubcategory', 'industrySector',
+  'description', 'employeeCount', 'companySize', 'productsServices',
+  'operatingAreas',
+  'country', 'province', 'district', 'municipality', 'wardNumber',
+  'tole', 'buildingNumber', 'fullAddress', 'googleMapsLocation',
+  'repFullName', 'repJobTitle', 'repMobile', 'repEmail',
+  'repRelationship', 'idDocType', 'idDocNumber', 'idDocUrl',
+  'isAuthorized', 'authLetterUrl', 'documents',
+  'services', 'hiringStatus', 'lookingForRoles',
+];
 
-    const job = await Job.findById(jobId);
-    if (!job) return res.status(404).json({ error: 'Job not found' });
+function pick(obj, keys) {
+  const out = {};
+  for (const k of keys) if (obj[k] !== undefined) out[k] = obj[k];
+  return out;
+}
 
-    // Check if already applied
-    const existingApp = await Application.findOne({ job: jobId, applicant: userId });
-    if (existingApp) return res.status(400).json({ error: 'You have already applied for this job.' });
-
-    const application = await Application.create({
-      ...data,
-      job: jobId,
-      applicant: userId,
-      business: job.business
-    });
-
-    res.status(201).json({ success: true, application });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-};
-
-
-// --- SUBMIT BUSINESS APPLICATION ---
 exports.registerBusiness = async (req, res) => {
   try {
-    const data = req.body;
     const userId = req.userId;
+    const data = pick(req.body, ALLOWED_BUSINESS_FIELDS);
 
-    // Generate an Application ID (e.g., NEX-12345678)
-    const appId = `NEX-${Math.floor(10000000 + Math.random() * 90000000)}`;
-
-    // Check if user already has a business
-    let business = await Business.findOne({ owner: userId });
-    
-    if (business) {
-      // Update existing draft
-      business = await Business.findOneAndUpdate({ owner: userId }, { ...data, isSubmitted: true, status: 'Pending' }, { new: true });
+    const existing = await Business.findOne({ owner: userId });
+    let business;
+    if (existing) {
+      business = await Business.findOneAndUpdate(
+        { owner: userId },
+        { $set: { ...data, isSubmitted: true, status: 'Pending' } },
+        { new: true }
+      );
     } else {
-      // Create new
+      const appId = `NEX-${Math.floor(10000000 + Math.random() * 90000000)}`;
       business = await Business.create({
         ...data,
         owner: userId,
         applicationId: appId,
         isSubmitted: true,
-        status: 'Pending'
+        status: 'Pending',
       });
     }
-
-    res.status(201).json({ success: true, business });
+    return res.status(201).json({ success: true, business });
   } catch (err) {
     console.error('Business reg error:', err);
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
-
-// --- UPLOAD BUSINESS DOCUMENT (To Cloudinary) ---
-// In server/controllers/socialController.js
 
 exports.uploadBusinessDoc = async (req, res) => {
   try {
-    if (!req.file) {
-      console.error('Upload Error: No file provided');
-      return res.status(400).json({ error: 'No file provided' });
-    }
-
-    console.log('Uploading file:', req.file.originalname, 'Size:', req.file.size);
-
-    const result = await new Promise((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        { resource_type: 'auto', folder: 'nexora_profiles' }, // Changed folder for profiles
-        (error, result) => {
-          if (error) {
-            console.error('Cloudinary Error:', error);
-            reject(error);
-          } else {
-            resolve(result);
-          }
-        }
-      );
-      uploadStream.end(req.file.buffer);
-    });
-
-    console.log('Upload successful:', result.secure_url);
-    res.status(200).json({ url: result.secure_url });
+    if (!req.file) return res.status(400).json({ error: 'No file provided' });
+    const result = await uploadBufferToCloudinary(req.file.buffer, 'nexora_profiles');
+    return res.status(200).json({ url: result.secure_url });
   } catch (err) {
-    console.error('Upload API Error:', err.message);
-    res.status(500).json({ error: err.message || 'Upload failed' });
+    return res.status(500).json({ error: err.message || 'Upload failed' });
   }
 };
 
-
-
-
-// --- GET NETWORK (Followers, Following, Companions, Suggestions) ---
+// ============================================================
+// NETWORK
+// ============================================================
 exports.getNetwork = async (req, res) => {
   try {
     const currentUser = await User.findById(req.userId)
-      .populate('followers', 'name occupation profileImageUrl')  // ← ADD
-      .populate('following', 'name occupation profileImageUrl'); // ← ADD
-
+      .populate('followers', 'name occupation profileImageUrl')
+      .populate('following', 'name occupation profileImageUrl');
     if (!currentUser) return res.status(404).json({ error: 'User not found' });
 
-    const followers = currentUser.followers;
-    const following = currentUser.following;
+    const followerIds = new Set(currentUser.followers.map((u) => String(u._id)));
+    const companions = currentUser.following.filter((u) =>
+      followerIds.has(String(u._id))
+    );
 
-    // Companions = Users who are in BOTH followers and following
-    const companionIds = new Set(followers.map(f => f._id.toString()));
-    const companions = following.filter(f => companionIds.has(f._id.toString()));
+    const followingIdSet = new Set(currentUser.following.map((u) => String(u._id)));
+    const excludedIds = [...followingIdSet, String(req.userId)];
 
-    // Suggestions = Users I don't follow (for the bottom of Companions tab)
-    const followingIds = following.map(f => f._id.toString());
-    const excludedIds = [...followingIds, req.userId];
-    
-    // We reuse the existing getSuggestions logic but inline it for speed
-    const potentialUsers = await User.find({ _id: { $nin: excludedIds } })
-      .select('name occupation followers')
+    const potential = await User.find({ _id: { $nin: excludedIds } })
+      .select('name occupation followers profileImageUrl')
       .limit(10);
 
-    const suggestions = potentialUsers.map(user => {
-      const mutuals = user.followers.filter(f => currentUser.following.includes(f));
-      return { ...user.toObject(), mutualCount: mutuals.length };
-    }).sort((a, b) => b.mutualCount - a.mutualCount);
+    const suggestions = potential
+      .map((u) => {
+        const mutualCount = (u.followers || []).filter((f) =>
+          followingIdSet.has(String(f))
+        ).length;
+        return { ...u.toObject(), mutualCount };
+      })
+      .sort((a, b) => b.mutualCount - a.mutualCount);
 
-    res.status(200).json({ followers, following, companions, suggestions });
+    return res.status(200).json({
+      followers: currentUser.followers,
+      following: currentUser.following,
+      companions,
+      suggestions,
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-
-
-// --- GET MY APPLICATIONS (jobs I applied to) ---
+// ============================================================
+// APPLICATIONS
+// ============================================================
 exports.getMyApplications = async (req, res) => {
   try {
-    const applications = await Application.find({ applicant: req.userId })
+    const apps = await Application.find({ applicant: req.userId })
       .populate({
         path: 'job',
         select: 'title type location workType salary stipend status createdAt business',
@@ -934,44 +839,54 @@ exports.getMyApplications = async (req, res) => {
       })
       .sort({ createdAt: -1 })
       .lean();
-
-    const valid = applications.filter((a) => a.job);
-    res.status(200).json(valid);
+    return res.status(200).json(apps.filter((a) => a.job));
   } catch (err) {
-    console.error('getMyApplications error:', err);
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
-exports.getMyApplications = async (req, res) => {
-  try {
-    const apps = await Application.find({ applicant: req.userId })
-      .populate({ path: 'job', populate: { path: 'business', select: 'brandName legalName logoUrl' } })
-      .sort({ createdAt: -1 }).lean();
-    res.json(apps.filter(a => a.job));
-  } catch (e) { res.status(500).json({ error: e.message }); }
-};
-
-// exports.getMySavedPosts = async (req, res) => {
-//   try {
-//     const posts = await Post.find({ saves: req.userId })
-//       .populate('author', 'name profileImageUrl').sort({ createdAt: -1 }).lean();
-//     res.json(posts);
-//   } catch (e) { res.status(500).json({ error: e.message }); }
-// };
-// --- GET MY SAVED POSTS (posts I bookmarked) ---
 exports.getMySavedPosts = async (req, res) => {
   try {
     const posts = await Post.find({ saves: req.userId })
       .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name profileImageUrl')
-      // .populate('comments.user', 'name')
       .sort({ createdAt: -1 })
       .lean();
-
-    res.status(200).json(posts);
+    return res.status(200).json(posts);
   } catch (err) {
-    console.error('getMySavedPosts error:', err);
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+// ============================================================
+// JOB APPLICATION SUBMIT (with Open check)
+// ============================================================
+exports.submitApplication = async (req, res) => {
+  try {
+    const { jobId } = req.params;
+    const userId = req.userId;
+    const data = req.body;
+
+    const job = await Job.findById(jobId);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    if (job.status !== 'Open') {
+      return res.status(400).json({ error: 'This job is no longer accepting applications' });
+    }
+
+    const existing = await Application.findOne({ job: jobId, applicant: userId });
+    if (existing) {
+      return res.status(400).json({ error: 'You have already applied for this job.' });
+    }
+
+    const application = await Application.create({
+      ...data,
+      job: jobId,
+      applicant: userId,
+      business: job.business,
+    });
+
+    return res.status(201).json({ success: true, application });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 };

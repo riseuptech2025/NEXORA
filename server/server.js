@@ -1,46 +1,80 @@
+// server/index.js
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const connectDB = require('./config/db');
+
+// FIX: validate required env at boot
+const REQUIRED_ENV = [
+  'MONGODB_URI', 'JWT_SECRET', 'FRONTEND_URL',
+  'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET',
+];
+for (const k of REQUIRED_ENV) {
+  if (!process.env[k]) {
+    console.error(`❌ Missing required env: ${k}`);
+    process.exit(1);
+  }
+}
 
 const app = express();
 
-// CORS
+// FIX: multi-origin CORS
+const allowedOrigins = (process.env.FRONTEND_URL || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || '*',
+    origin(origin, cb) {
+      if (!origin) return cb(null, true); // Postman/mobile
+      if (allowedOrigins.includes(origin)) return cb(null, true);
+      return cb(new Error('Not allowed by CORS'));
+    },
     credentials: true,
   })
 );
 
-// Body parser
-app.use(express.json());
+app.use(helmet());
+app.use(express.json({ limit: '1mb' }));
 
-// Health check
-app.get('/', (req, res) => res.json({ ok: true, service: 'Nexora API' }));
+// FIX: rate-limit auth + OTP endpoints
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const otpLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  message: { error: 'Too many OTP requests. Try again in a few minutes.' },
+});
 
-// Routes
-app.use('/api/auth', require('./routes/auth'));
+app.get('/', (_req, res) => res.json({ ok: true, service: 'Nexora API' }));
+
+app.use('/api/auth/request-otp', otpLimiter);
+app.use('/api/auth', authLimiter, require('./routes/auth'));
 app.use('/api/social', require('./routes/social'));
 app.use('/api/feedback', require('./routes/feedback'));
-// 404
+
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
-// Error handler
 app.use((err, req, res, next) => {
   console.error(err);
+  // FIX: handle Mongoose validation/cast separately
+  if (err.name === 'ValidationError' || err.name === 'CastError') {
+    return res.status(400).json({ error: err.message });
+  }
   res.status(500).json({ error: err.message || 'Server error' });
 });
 
 const PORT = process.env.PORT || 5000;
-
 connectDB()
-  .then(() => {
-    app.listen(PORT, () => console.log(`🚀 API running on http://localhost:${PORT}`));
-  })
+  .then(() => app.listen(PORT, () => console.log(`🚀 API on http://localhost:${PORT}`)))
   .catch((err) => {
     console.error('❌ DB connection failed:', err.message);
     process.exit(1);
   });
-
-  

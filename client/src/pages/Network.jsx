@@ -20,7 +20,12 @@ export default function Network() {
     const fetchNetwork = async () => {
       try {
         const res = await api.getNetwork(token);
-        setData(res);
+        setData({
+  followers: res.followers || [],
+  following: res.following || [],
+  companions: res.companions || [],
+  suggestions: res.suggestions || [],
+});
       } catch (err) {
         console.error(err);
       } finally {
@@ -31,12 +36,23 @@ export default function Network() {
   }, [token]);
 
   const handleFollowSuggestion = async (id) => {
-    try {
-      await api.toggleFollow(id, token);
-      // Remove from suggestions instantly
-      setData(prev => ({ ...prev, suggestions: prev.suggestions.filter(s => s._id !== id) }));
-    } catch (err) { alert("Error following user"); }
-  };
+  try {
+    await api.toggleFollow(id, token);
+    setData((prev) => ({
+      ...prev,
+      suggestions: prev.suggestions.filter((s) => s._id !== id),
+    }));
+    const refreshed = await api.getNetwork(token);
+    setData({
+      followers: refreshed.followers || [],
+      following: refreshed.following || [],
+      companions: refreshed.companions || [],
+      suggestions: refreshed.suggestions || [],
+    });
+  } catch {
+    alert('Error following user');
+  }
+};
 
   const renderUserList = (users, emptyMsg) => {
     if (loading) return <div className="text-center py-10 text-gray-400 text-sm">Loading...</div>;
