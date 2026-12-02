@@ -570,16 +570,26 @@ export default function Profile() {
                   </motion.div>
 
                   {/* Premium card */}
-                  <motion.div variants={fadeInUp} className="bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-5 shadow-lg text-white relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl -mr-10 -mt-10" />
-                    <h3 className="font-bold text-base mb-1 relative z-10 flex items-center gap-2">
-                      <Crown size={18} className="text-[#FFD700] fill-[#FFD700]" /> Premium Member
-                    </h3>
-                    <p className="text-blue-200 text-xs mb-4 relative z-10">Enjoy advanced features and more benefits!</p>
-                    <button className="w-full bg-white/10 border border-white/20 text-white text-xs font-bold py-2.5 rounded-xl hover:bg-white/20 transition relative z-10">
-                      Manage Plan
-                    </button>
-                  </motion.div>
+                  {/* Premium card */}
+<motion.div variants={fadeInUp} className="bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-5 shadow-lg text-white relative overflow-hidden">
+  <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl -mr-10 -mt-10" />
+
+  <h3 className="font-bold text-base mb-1 relative z-10 flex items-center gap-2">
+    <Crown size={18} className="text-[#FFD700] fill-[#FFD700]" />
+    Premium Member
+  </h3>
+
+  <p className="text-blue-200 text-xs mb-4 relative z-10">
+    Enjoy advanced features and more benefits!
+  </p>
+
+  <button
+    onClick={() => navigate('/premium')}
+    className="w-full bg-white/10 border border-white/20 text-white text-xs font-bold py-2.5 rounded-xl hover:bg-white/20 transition relative z-10"
+  >
+    Explore Premium
+  </button>
+</motion.div>
 
                   {/* Referral card */}
                   <motion.div variants={fadeInUp} className="bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-5 shadow-lg text-white relative overflow-hidden">

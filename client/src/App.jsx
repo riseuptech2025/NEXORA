@@ -19,6 +19,7 @@ import Work from './pages/Work';
 import ApplyJob from './pages/ApplyJob';
 import Business from './pages/Business';
 import RoshyAI from './pages/RoshyAI';
+import Premium from './pages/Premium'; 
 
 function AppRoutes() {
   return (
@@ -44,6 +45,7 @@ function AppRoutes() {
 <Route path="/settings" element={<Settings />} />
 <Route path="/work" element={<Work />} />
 <Route path="/network" element={<Network />} />
+        <Route path="/premium" element={<Premium />} /> {/* <-- Add this */}
         <Route path="/profile/:id" element={<ProfileView />} /> {/* <-- Add this */}
         <Route path="/wallet" element={<Wallet />} />
         <Route path="/job/:id/apply" element={<ApplyJob />} />

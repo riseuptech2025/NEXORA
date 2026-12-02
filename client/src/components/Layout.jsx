@@ -162,18 +162,27 @@ export default function Layout() {
         </nav>
 
         <div className="p-4 mb-4">
-          <div className="bg-gradient-to-br from-[#0055FF] to-[#00A3FF] rounded-2xl p-5 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-20 h-20 bg-white/20 rounded-full blur-xl -mr-5 -mt-5" />
-            <Crown className="text-yellow-300 mb-3" size={24} />
-            <h4 className="font-bold text-white text-sm mb-1">Go Premium</h4>
-            <p className="text-blue-100 text-[10px] mb-4 leading-tight">
-              Unlock exclusive features and endless opportunities.
-            </p>
-            <button className="w-full bg-white text-[#031A4A] font-bold text-xs py-2 rounded-lg hover:bg-gray-100 transition">
-              Upgrade Now
-            </button>
-          </div>
-        </div>
+  <div className="bg-gradient-to-br from-[#0055FF] to-[#00A3FF] rounded-2xl p-5 relative overflow-hidden">
+    <div className="absolute top-0 right-0 w-20 h-20 bg-white/20 rounded-full blur-xl -mr-5 -mt-5" />
+
+    <Crown className="text-yellow-300 mb-3" size={24} />
+
+    <h3 className="text-white font-extrabold text-lg mb-1">
+      Go Premium
+    </h3>
+
+    <p className="text-blue-100 text-[10px] mb-4 leading-tight">
+      Unlock exclusive features and endless opportunities.
+    </p>
+
+    <button
+      onClick={() => navigate('/premium')}
+      className="w-full bg-white text-[#031A4A] font-bold text-xs py-3 rounded-lg hover:bg-gray-100 transition-all active:scale-95"
+    >
+      Upgrade Now
+    </button>
+  </div>
+</div>
 
         <div className="p-4 border-t border-white/10">
           <button
