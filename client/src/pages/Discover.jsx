@@ -69,6 +69,11 @@ export default function Discover() {
 
   const [activeCommentPost, setActiveCommentPost] = useState(null);
   const [commentText, setCommentText] = useState('');
+  const [isLiking, setIsLiking] = useState({});
+  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+  const [postActionErrors, setPostActionErrors] = useState({});
+  const likingPostIds = useRef(new Set());
+  const commentSubmissionInProgress = useRef(false);
   const [expandedPosts, setExpandedPosts] = useState({});
 
   const [showStoryModal, setShowStoryModal] = useState(false);
@@ -259,17 +264,32 @@ export default function Discover() {
     } finally { setUploadingStory(false); }
   };
 
-  const handleLike = async (postId, index, isModal = false) => {
+  const handleLike = async (postId) => {
+    if (likingPostIds.current.has(postId)) return;
+
+    likingPostIds.current.add(postId);
+    setIsLiking(prev => ({ ...prev, [postId]: true }));
+    setPostActionErrors(prev => ({ ...prev, [postId]: '' }));
     try {
       const res = await api.toggleLike(postId, token);
-      if (isModal) {
-        setSelectedPost(prev => ({ ...prev, likes: res.isLiked ? [...(prev.likes || []), user.id] : prev.likes.filter(id => id !== user.id) }));
-      } else {
-        const updatedPosts = [...posts];
-        updatedPosts[index].likes = res.isLiked ? [...(updatedPosts[index].likes || []), user.id] : updatedPosts[index].likes.filter(id => id !== user.id);
-        setPosts(updatedPosts);
-      }
-    } catch (err) { console.error(err); }
+      const updateLikes = post => {
+        const likes = post.likes || [];
+        return {
+          ...post,
+          likes: res.isLiked
+            ? (likes.includes(user.id) ? likes : [...likes, user.id])
+            : likes.filter(id => id !== user.id),
+        };
+      };
+      setPosts(prev => prev.map(post => post._id === postId ? updateLikes(post) : post));
+      setSelectedPost(prev => prev?._id === postId ? updateLikes(prev) : prev);
+    } catch (err) {
+      console.error('Failed to like post:', err);
+      setPostActionErrors(prev => ({ ...prev, [postId]: 'Could not update your like. Please try again.' }));
+    } finally {
+      likingPostIds.current.delete(postId);
+      setIsLiking(prev => ({ ...prev, [postId]: false }));
+    }
   };
 
   const handleShare = async (postId, index, isModal = false) => {
@@ -299,19 +319,26 @@ export default function Discover() {
     } catch (err) { console.error(err); }
   };
 
-  const submitComment = async (postId, index, isModal = false) => {
-    if (!commentText.trim()) return;
+  const submitComment = async (postId) => {
+    const text = commentText.trim();
+    if (!text || commentSubmissionInProgress.current) return;
+    commentSubmissionInProgress.current = true;
+    setIsSubmittingComment(true);
+    setPostActionErrors(prev => ({ ...prev, [postId]: '' }));
     try {
-      const res = await api.addComment(postId, commentText, token);
-      if (isModal) { setSelectedPost(prev => ({ ...prev, comments: [...prev.comments, res.comment] })); }
-      else {
-        const updatedPosts = [...posts];
-        updatedPosts[index].comments.push(res.comment);
-        setPosts(updatedPosts);
-      }
+      const res = await api.addComment(postId, text, token);
+      const appendComment = post => ({ ...post, comments: [...(post.comments || []), res.comment] });
+      setPosts(prev => prev.map(post => post._id === postId ? appendComment(post) : post));
+      setSelectedPost(prev => prev?._id === postId ? appendComment(prev) : prev);
       setCommentText('');
       setActiveCommentPost(null);
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.error('Failed to submit comment:', err);
+      setPostActionErrors(prev => ({ ...prev, [postId]: 'Could not post your comment. Please try again.' }));
+    } finally {
+      commentSubmissionInProgress.current = false;
+      setIsSubmittingComment(false);
+    }
   };
 
   const openPostModal = (post, focusComment = false) => {
@@ -580,12 +607,28 @@ export default function Discover() {
                     {activeCommentPost === post._id && (
                       <div className="px-4 py-3 bg-gray-50 border-b border-gray-100 flex gap-2">
                         <img src={userAvatar} className="w-8 h-8 rounded-full object-cover" alt="You" />
-                        <input type="text" placeholder="Write a comment..." value={commentText} onChange={(e) => setCommentText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submitComment(post._id, index)} className="flex-1 bg-white border border-gray-200 rounded-full px-4 text-xs outline-none focus:border-[#00A3FF]" />
-                        <button onClick={() => submitComment(post._id, index)} className="text-[#00A3FF] font-bold text-xs px-2">Send</button>
+                        <input
+                          type="text"
+                          placeholder="Write a comment..."
+                          value={commentText}
+                          onChange={(e) => setCommentText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (!isSubmittingComment) submitComment(post._id);
+                            }
+                          }}
+                          disabled={isSubmittingComment}
+                          className="flex-1 bg-white border border-gray-200 rounded-full px-4 text-xs outline-none focus:border-[#00A3FF] disabled:opacity-50"
+                        />
+                        <button onClick={() => submitComment(post._id)} disabled={isSubmittingComment || !commentText.trim()} className="text-[#00A3FF] font-bold text-xs px-2 disabled:opacity-50">
+                          {isSubmittingComment ? 'Sending...' : 'Send'}
+                        </button>
                       </div>
                     )}
+                    {postActionErrors[post._id] && <p role="alert" className="px-4 pb-2 text-xs text-red-600">{postActionErrors[post._id]}</p>}
                     <div className="px-2 py-1 flex items-center justify-between">
-                      <button onClick={() => handleLike(post._id, index)} className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition ${isLiked ? 'text-[#00A3FF] bg-blue-50' : 'text-gray-600 hover:bg-gray-50'}`}>{isLiked ? <Heart size={16} className="fill-[#00A3FF]" /> : <Heart size={16} />} Like</button>
+                      <button onClick={() => handleLike(post._id)} disabled={isLiking[post._id]} className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed ${isLiked ? 'text-[#00A3FF] bg-blue-50' : 'text-gray-600 hover:bg-gray-50'}`}>{isLiked ? <Heart size={16} className="fill-[#00A3FF]" /> : <Heart size={16} />} {isLiking[post._id] ? 'Liking...' : 'Like'}</button>
                       <button onClick={() => setActiveCommentPost(activeCommentPost === post._id ? null : post._id)} className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><MessageCircle size={16} /> Comment</button>
                       <button onClick={() => handleShare(post._id, index)} className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"><Share size={16} /> Share</button>
                       <button onClick={() => handleSave(post._id, index)} className={`px-3 py-2 transition ${isSaved ? 'text-[#00A3FF]' : 'text-gray-400 hover:text-gray-600'}`}><Bookmark size={16} className={isSaved ? 'fill-[#00A3FF]' : ''} /></button>
@@ -659,16 +702,33 @@ export default function Discover() {
               <div className="border-t border-gray-100 p-3 bg-gray-50">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex gap-4">
-                    <button onClick={() => handleLike(selectedPost._id, null, true)} className={`flex items-center gap-1 text-sm font-bold transition ${selectedPost.likes?.includes(user.id) ? 'text-[#00A3FF]' : 'text-gray-600'}`}><Heart size={20} className={selectedPost.likes?.includes(user.id) ? 'fill-[#00A3FF]' : ''} /> {selectedPost.likes?.length || 0}</button>
+                    <button onClick={() => handleLike(selectedPost._id)} disabled={isLiking[selectedPost._id]} className={`flex items-center gap-1 text-sm font-bold transition disabled:opacity-50 ${selectedPost.likes?.includes(user.id) ? 'text-[#00A3FF]' : 'text-gray-600'}`}><Heart size={20} className={selectedPost.likes?.includes(user.id) ? 'fill-[#00A3FF]' : ''} /> {selectedPost.likes?.length || 0}</button>
                     <button className="flex items-center gap-1 text-sm font-bold text-gray-600"><MessageCircle size={20} /> {selectedPost.comments?.length || 0}</button>
                     <button onClick={() => handleShare(selectedPost._id, null, true)} className="flex items-center gap-1 text-sm font-bold text-gray-600"><Share size={20} /> {selectedPost.shares || 0}</button>
                   </div>
                   <button onClick={() => handleSave(selectedPost._id, null, true)} className={`transition ${selectedPost.saves?.includes(user.id) ? 'text-[#00A3FF]' : 'text-gray-400'}`}><Bookmark size={20} className={selectedPost.saves?.includes(user.id) ? 'fill-[#00A3FF]' : ''} /></button>
                 </div>
                 <div className="flex gap-2">
-                  <input ref={commentInputRef} type="text" placeholder="Add a comment..." value={commentText} onChange={(e) => setCommentText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submitComment(selectedPost._id, null, true)} className="flex-1 bg-white border border-gray-200 rounded-full px-4 py-2 text-sm outline-none focus:border-[#00A3FF]" />
-                  <button onClick={() => submitComment(selectedPost._id, null, true)} className="text-[#00A3FF] font-bold px-2">Post</button>
+                  <input
+                    ref={commentInputRef}
+                    type="text"
+                    placeholder="Add a comment..."
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (!isSubmittingComment) submitComment(selectedPost._id);
+                      }
+                    }}
+                    disabled={isSubmittingComment}
+                    className="flex-1 bg-white border border-gray-200 rounded-full px-4 py-2 text-sm outline-none focus:border-[#00A3FF] disabled:opacity-50"
+                  />
+                  <button onClick={() => submitComment(selectedPost._id)} disabled={isSubmittingComment || !commentText.trim()} className="text-[#00A3FF] font-bold px-2 disabled:opacity-50">
+                    {isSubmittingComment ? 'Sending...' : 'Post'}
+                  </button>
                 </div>
+                {postActionErrors[selectedPost._id] && <p role="alert" className="mt-2 text-xs text-red-600">{postActionErrors[selectedPost._id]}</p>}
               </div>
             </div>
           </motion.div>
