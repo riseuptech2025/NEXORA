@@ -965,7 +965,7 @@ exports.getMySavedPosts = async (req, res) => {
     const posts = await Post.find({ saves: req.userId })
       .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name profileImageUrl')
-      .populate('comments.user', 'name')
+      // .populate('comments.user', 'name')
       .sort({ createdAt: -1 })
       .lean();
 

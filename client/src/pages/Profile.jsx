@@ -34,6 +34,13 @@ const createCroppedImage = async (imageSrc, pixelCrop) => {
   return new Promise((resolve) => { canvas.toBlob((blob) => resolve(blob), 'image/jpeg'); });
 };
 
+const getUserAvatar = (author) => {
+  const avatar = author?.profileImageUrl || author?.avatar || author?.avatarUrl ||
+    author?.profilePictureUrl || author?.profilePicture;
+  if (typeof avatar === 'string' && avatar.trim()) return avatar;
+  return `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(author?.name || 'User')}&backgroundColor=003B99`;
+};
+
 export default function Profile() {
   const { user, setUser } = useAuth();
   const navigate = useNavigate();
@@ -54,6 +61,7 @@ export default function Profile() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [profileError, setProfileError] = useState('');
   const fileInputRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState(() => {
@@ -187,6 +195,7 @@ export default function Profile() {
   const onFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      setProfileError('');
       const reader = new FileReader();
       reader.onload = () => { setImageToCrop(reader.result); setShowCropper(true); };
       reader.readAsDataURL(file);
@@ -201,6 +210,7 @@ export default function Profile() {
   const handleCropDone = async () => {
     if (!imageToCrop || !croppedAreaPixels) return;
     setUploadingImage(true);
+    setProfileError('');
     try {
       const croppedBlob = await createCroppedImage(imageToCrop, croppedAreaPixels);
       const file = new File([croppedBlob], `profile_${Date.now()}.jpg`, { type: "image/jpeg" });
@@ -210,14 +220,20 @@ export default function Profile() {
       setImageToCrop(null);
     } catch (err) {
       console.error('Upload Failed:', err);
-      alert('Failed to upload cropped image.');
+      setProfileError('Image upload failed. Please check your internet and try again.');
     } finally {
       setUploadingImage(false);
     }
   };
 
   const handleSaveProfile = async () => {
+    if (uploadingImage) {
+      setProfileError('Please wait for the image to finish uploading.');
+      return;
+    }
+
     setIsSaving(true);
+    setProfileError('');
     try {
       const payload = {
         ...formData,
@@ -232,7 +248,7 @@ export default function Profile() {
       setIsEditModalOpen(false);
     } catch (err) {
       console.error('Profile Update Failed:', err);
-      alert('Failed to update profile: ' + (err.message || 'Unknown error'));
+      setProfileError('Failed to save profile. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -286,6 +302,7 @@ export default function Profile() {
 
   // ✅ Reusable Post Card (used in both Posts and Saved Posts tabs)
   const renderPostCard = (post, showVisibilityControl = false) => {
+    const author = post.author || profile;
     const isLiked = post.likes?.includes(user.id);
     const isSaved = post.saves?.includes(user.id);
     const vMeta = visibilityMeta[post.visibility || 'public'];
@@ -294,11 +311,11 @@ export default function Profile() {
     return (
       <div key={post._id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="p-4 flex items-center justify-between">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(`/profile`)}>
-            <img src={profile.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${profile.name}&backgroundColor=003B99`} alt="User" className="w-10 h-10 rounded-full border border-gray-200" />
+          <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate(author._id ? `/profile/${author._id}` : '/profile')}>
+            <img src={getUserAvatar(author)} alt={author.name || 'Author'} className="w-10 h-10 rounded-full border border-gray-200 object-cover" />
             <div>
               <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1">
-                {profile.name} <ShieldCheck size={14} className="text-[#00A3FF] fill-[#00A3FF]/20" />
+                {author.name || 'Unknown User'} <ShieldCheck size={14} className="text-[#00A3FF] fill-[#00A3FF]/20" />
               </h3>
               <p className="text-[10px] text-gray-500 flex items-center gap-1 mt-0.5">
                 {new Date(post.createdAt).toLocaleDateString()} •{' '}
@@ -597,8 +614,10 @@ export default function Profile() {
                     <h3 className="font-bold text-base mb-1 relative z-10">Invite Friends</h3>
                     <p className="text-blue-200 text-xs mb-4 relative z-10">Share your code and earn 5 coins per friend.</p>
                     <div className="bg-white/10 border border-white/20 rounded-xl p-3 flex items-center justify-between relative z-10">
-                      <span className="font-mono text-xs sm:text-sm tracking-widest font-bold uppercase truncate">{profile.referralCode}</span>
-                      <button onClick={() => { navigator.clipboard.writeText(profile.referralCode); alert('Code copied!'); }} className="bg-white text-[#031A4A] text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-gray-100 transition shrink-0 ml-2">Copy</button>
+                      <span className="font-mono text-xs sm:text-sm tracking-widest font-bold uppercase truncate">Code will appear after official launch</span>
+
+                      {/* <span className="font-mono text-xs sm:text-sm tracking-widest font-bold uppercase truncate">{profile.referralCode}</span>
+                      <button onClick={() => { navigator.clipboard.writeText(profile.referralCode); alert('Code copied!'); }} className="bg-white text-[#031A4A] text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-gray-100 transition shrink-0 ml-2">Copy</button> */}
                     </div>
                   </motion.div>
 
@@ -744,15 +763,23 @@ export default function Profile() {
               </div>
 
               <div className="p-6 space-y-6">
+                {profileError && !showCropper && (
+                  <div role="alert" className="bg-red-50 text-red-600 p-3 rounded-xl text-sm">
+                    {profileError}
+                  </div>
+                )}
+
                 <div className="flex flex-col items-center gap-3">
                   <div className="relative">
                     <img src={formData.profileImageUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${formData.name}`} className="w-24 h-24 rounded-full border-4 border-[#00A3FF] object-cover" />
-                    <button onClick={() => fileInputRef.current?.click()} className="absolute bottom-0 right-0 w-8 h-8 bg-[#00A3FF] text-white rounded-full flex items-center justify-center border-2 border-white shadow-md">
+                    <button onClick={() => fileInputRef.current?.click()} disabled={uploadingImage} className="absolute bottom-0 right-0 w-8 h-8 bg-[#00A3FF] text-white rounded-full flex items-center justify-center border-2 border-white shadow-md disabled:opacity-50">
                       {uploadingImage ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
                     </button>
-                    <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={onFileChange} />
+                    <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={onFileChange} disabled={uploadingImage} />
                   </div>
-                  <p className="text-xs text-gray-500">Tap to change profile picture</p>
+                  <p className="text-xs text-gray-500">
+                    {uploadingImage ? 'Uploading image...' : 'Tap to change profile picture'}
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -806,8 +833,9 @@ export default function Profile() {
                   </div>
                 </div>
 
-                <button onClick={handleSaveProfile} disabled={isSaving} className="w-full bg-[#00A3FF] text-white py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-blue-600 transition shadow-md disabled:opacity-50 mt-4">
-                  {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} Save Changes
+                <button onClick={handleSaveProfile} disabled={isSaving || uploadingImage} className="w-full bg-[#00A3FF] text-white py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-blue-600 transition shadow-md disabled:opacity-50 mt-4">
+                  {isSaving || uploadingImage ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
+                  {isSaving ? 'Saving Changes...' : uploadingImage ? 'Waiting for image...' : 'Save Changes'}
                 </button>
               </div>
             </motion.div>
@@ -837,6 +865,11 @@ export default function Profile() {
               />
             </div>
             <div className="p-4 space-y-4">
+              {profileError && (
+                <div role="alert" className="bg-red-50 text-red-600 p-3 rounded-xl text-sm">
+                  {profileError}
+                </div>
+              )}
               <div>
                 <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 block">Zoom</label>
                 <input type="range" value={zoom} min={1} max={3} step={0.1} onChange={(e) => setZoom(e.target.value)} className="w-full accent-[#00A3FF]" />
