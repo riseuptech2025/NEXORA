@@ -13,6 +13,8 @@ import Notifications from './pages/Notifications';
 import Settings from './pages/Settings';
 import Network from './pages/Network';
 import Chat from './pages/Chat'; // <-- Import the Chat component
+import Messages from './pages/Messages';
+import SubmitFeedback from './pages/SubmitFeedback';
 import Wallet from './pages/Wallet';
 import JobDetails from './pages/JobDetails';
 import Work from './pages/Work';
@@ -50,6 +52,8 @@ function AppRoutes() {
         <Route path="/wallet" element={<Wallet />} />
         <Route path="/job/:id/apply" element={<ApplyJob />} />
         <Route path="/chat" element={<Chat />} />
+        <Route path="/messages" element={<Messages />} />
+        <Route path="/submit-feedback" element={<SubmitFeedback />} />
         {/* You can add more pages here easily later! */}
         <Route path="/roshy-ai" element={<RoshyAI />} /> {/* <-- Add this */}
         {/* <Route path="/profile" element={<Profile />} /> */}

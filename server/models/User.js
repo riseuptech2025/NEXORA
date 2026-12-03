@@ -13,7 +13,7 @@ const userSchema = new mongoose.Schema(
     skills: [{ type: String }],
     company: { type: String, trim: true },
     website: { type: String, trim: true },
-    referralCode: { type: String, trim: true, unique: true },
+    referralCode: { type: String, trim: true, unique: true, sparse: true },
     isVerified: { type: Boolean, default: false },
     isAdmin: { type: Boolean, default: false },
     isBlocked: { type: Boolean, default: false },
@@ -34,12 +34,15 @@ const userSchema = new mongoose.Schema(
     followers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     following: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     notifications: [{
-      type: { type: String, enum: ['follow', 'like', 'comment', 'share', 'suggestion'] },
-      sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-      message: String,
-      isRead: { type: Boolean, default: false },
-      createdAt: { type: Date, default: Date.now }
-    }],
+  type: {
+    type: String,
+    enum: ['follow', 'like', 'comment', 'share', 'suggestion', 'system', 'feedback'],
+  },
+  sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  message: String,
+  isRead: { type: Boolean, default: false },
+  createdAt: { type: Date, default: Date.now },
+}],
     settings: {
       notifications: {
         suggestions: { type: Boolean, default: true },

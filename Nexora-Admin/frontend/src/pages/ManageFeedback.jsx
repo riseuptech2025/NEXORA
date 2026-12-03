@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   MessageSquare, Bug, Lightbulb, Star, Loader2, RefreshCw,
-  Search, Filter, AlertCircle, CheckCircle2, User, Calendar, X
+  Search, CheckCircle2, User, Calendar, X
 } from 'lucide-react';
 import API from '../lib/api';
 
@@ -12,7 +12,7 @@ const TYPE_META = {
   general: { label: 'General',  icon: MessageSquare,color: 'text-blue-600', bg: 'bg-blue-100' },
 };
 
-const STATUSES = ['New', 'Under Review', 'In Progress', 'Fixed', 'Rejected'];
+const STATUSES = ['New', 'Accepted', 'Rejected', 'Already Reported'];
 const PRIORITY_COLORS = {
   low: 'bg-gray-100 text-gray-600',
   medium: 'bg-blue-50 text-blue-600',
@@ -30,6 +30,7 @@ export default function ManageFeedback() {
   
   // For the detail side-panel
   const [selectedItem, setSelectedItem] = useState(null);
+  const [savingAction, setSavingAction] = useState('');
 
   const load = () => {
     setLoading(true);
@@ -47,14 +48,44 @@ export default function ManageFeedback() {
 
   useEffect(() => { load(); }, [filterStatus, filterType]);
 
-  const updateStatus = async (id, status) => {
+  const updatePriority = async (id, priority) => {
     try {
-      await API.put(`/manage/feedback/${id}/status`, { status });
-      // Update local state instantly
-      setItems(items.map(i => i._id === id ? { ...i, status } : i));
-      if (selectedItem?._id === id) setSelectedItem({ ...selectedItem, status });
+      const { data } = await API.put(`/manage/feedback/${id}/priority`, { priority });
+      setItems((prev) =>
+        prev.map((item) =>
+          item._id === id ? { ...item, priority: data.feedback.priority } : item
+        )
+      );
+      setSelectedItem((prev) =>
+        prev?._id === id ? { ...prev, priority: data.feedback.priority } : prev
+      );
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to update');
+      alert(err.response?.data?.error || 'Failed to update priority');
+    }
+  };
+
+  const reviewFeedback = async (action) => {
+    if (!selectedItem || savingAction || selectedItem.status !== 'New') return;
+
+    const id = selectedItem._id;
+    const endpoint = action === 'alreadyReported' ? 'already-reported' : action;
+    setSavingAction(action);
+    try {
+      const { data } = await API.put(`/manage/feedback/${id}/${endpoint}`, {
+        priority: selectedItem.priority,
+        ...(action === 'accept' ? { rewardNXC: 5 } : {}),
+      });
+      const updatedFeedback = data.feedback;
+      setItems((prev) =>
+        prev.map((item) => item._id === id ? { ...item, ...updatedFeedback } : item)
+      );
+      setSelectedItem((prev) =>
+        prev?._id === id ? { ...prev, ...updatedFeedback } : prev
+      );
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to review feedback');
+    } finally {
+      setSavingAction('');
     }
   };
 
@@ -136,8 +167,10 @@ export default function ManageFeedback() {
                         <div className="flex items-center gap-2 mt-1.5">
                           <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${PRIORITY_COLORS[f.priority]}`}>{f.priority}</span>
                           <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
-                            f.status === 'Fixed' ? 'bg-green-100 text-green-700' : 
-                            f.status === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'
+                            f.status === 'Accepted' ? 'bg-green-100 text-green-700' :
+                            f.status === 'Rejected' ? 'bg-red-100 text-red-700' :
+                            f.status === 'Already Reported' ? 'bg-amber-100 text-amber-700' :
+                            'bg-gray-100 text-gray-600'
                           }`}>{f.status}</span>
                         </div>
                       </div>
@@ -215,21 +248,51 @@ export default function ManageFeedback() {
 
             {/* Action Footer */}
             <div className="p-4 border-t border-gray-100 bg-white">
-              <p className="text-[10px] font-bold text-gray-400 uppercase mb-2">Update Status</p>
-              <div className="flex flex-wrap gap-2">
-                {STATUSES.map(s => (
+              <label className="block text-[10px] font-bold text-gray-400 uppercase mb-2">
+                Priority
+                <select
+                  value={selectedItem.priority}
+                  onChange={(event) => updatePriority(selectedItem._id, event.target.value)}
+                  disabled={Boolean(savingAction)}
+                  className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 normal-case"
+                >
+                  {['low', 'medium', 'high', 'critical'].map((priority) => (
+                    <option key={priority} value={priority}>
+                      {priority.charAt(0).toUpperCase() + priority.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {selectedItem.status === 'New' ? (
+                <div className="flex flex-wrap gap-2">
                   <button
-                    key={s} onClick={() => updateStatus(selectedItem._id, s)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
-                      selectedItem.status === s 
-                        ? 'bg-[#00A3FF] text-white border-[#00A3FF] shadow-md' 
-                        : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                    }`}
+                    onClick={() => reviewFeedback('accept')}
+                    disabled={Boolean(savingAction)}
+                    className="px-3 py-2 rounded-lg text-xs font-bold bg-green-600 text-white hover:bg-green-700 disabled:opacity-60 flex items-center gap-1"
                   >
-                    {s === 'Fixed' ? <span className="flex items-center gap-1"><CheckCircle2 size={12}/> Fixed</span> : s}
+                    {savingAction === 'accept' ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                    Accept &amp; award 5 NXC
                   </button>
-                ))}
-              </div>
+                  <button
+                    onClick={() => reviewFeedback('reject')}
+                    disabled={Boolean(savingAction)}
+                    className="px-3 py-2 rounded-lg text-xs font-bold bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-60"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    onClick={() => reviewFeedback('alreadyReported')}
+                    disabled={Boolean(savingAction)}
+                    className="px-3 py-2 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 hover:bg-amber-100 disabled:opacity-60"
+                  >
+                    Already reported
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-gray-500">
+                  This feedback has been {selectedItem.status.toLowerCase()}.
+                </p>
+              )}
             </div>
           </div>
         ) : (

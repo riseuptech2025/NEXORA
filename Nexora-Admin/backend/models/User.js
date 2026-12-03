@@ -32,7 +32,7 @@ const userSchema = new mongoose.Schema(
     followers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     following: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     notifications: [{
-      type: { type: String, enum: ['follow', 'like', 'comment', 'share', 'suggestion'] },
+      type: { type: String, enum: ['follow', 'like', 'comment', 'share', 'suggestion', 'feedback', 'system'] },
       sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       message: String,
       isRead: { type: Boolean, default: false },

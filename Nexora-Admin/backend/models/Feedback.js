@@ -7,7 +7,7 @@ const feedbackSchema = new mongoose.Schema(
     type: {
       type: String,
       enum: ['bug', 'feature', 'review', 'general'],
-      required: true,
+      default: 'general',
     },
     title: { type: String, required: true, trim: true, maxlength: 120 },
     description: { type: String, required: true, trim: true, maxlength: 2000 },
@@ -21,13 +21,24 @@ const feedbackSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ['New', 'Under Review', 'In Progress', 'Fixed', 'Rejected'],
+      enum: [
+        'New',
+        'Accepted',
+        'Rejected',
+        'Already Reported',
+        'Under Review',
+        'In Progress',
+        'Fixed',
+      ],
       default: 'New',
     },
 
     attachmentUrl: { type: String, default: null },
-
     adminNotes: { type: String, default: '' },
+    rewardNXC: { type: Number, default: 0 },
+    rewardedAt: { type: Date, default: null },
+    reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    reviewedAt: { type: Date, default: null },
     resolvedAt: { type: Date, default: null },
   },
   { timestamps: true }

@@ -413,7 +413,7 @@ export default function Discover() {
               <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-[#031A4A]" />
             </button>
             <button
-              onClick={() => navigate('/chat')}
+              onClick={() => navigate('/messages')}
               className="w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center backdrop-blur-sm hover:bg-white/20 transition"
               title="Messages"
             >

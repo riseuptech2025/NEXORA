@@ -6,7 +6,13 @@ const User = require('../models/User');
 const Business = require('../models/Business');
 const Post = require('../models/Post');
 const Feedback = require('../models/Feedback');
-const { listFeedback, updateFeedbackStatus } = require('../controllers/feedbackAdminController');
+const {
+  listFeedback,
+  updateFeedbackPriority,
+  acceptFeedback,
+  rejectFeedback,
+  alreadyReportedFeedback,
+} = require('../controllers/feedbackAdminController');
 
 /* ============================================================
  *  EXISTING ROUTES (unchanged behavior, but admin users are
@@ -307,7 +313,10 @@ router.get('/admins', ...requireSuperAdmin, async (req, res) => {
 
 
 router.get('/feedback', requireAdmin, listFeedback);
-router.put('/feedback/:id/status', requireAdmin, updateFeedbackStatus);
+router.put('/feedback/:id/priority', requireAdmin, updateFeedbackPriority);
+router.put('/feedback/:id/accept', requireAdmin, acceptFeedback);
+router.put('/feedback/:id/reject', requireAdmin, rejectFeedback);
+router.put('/feedback/:id/already-reported', requireAdmin, alreadyReportedFeedback);
 
 // Create a new admin (role must be 'admin' — only bootstrapping creates superadmins)
 router.post('/admins', ...requireSuperAdmin, async (req, res) => {
