@@ -4,13 +4,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bell, MessageSquare, Plus, Image as ImageIcon,
   Heart, MessageCircle, Share, Bookmark, CheckCircle2, Search, X,
-  Home, Users, ChevronRight, UserPlus, Send, Flame, Camera, ChevronLeft, Minimize2,
+  Home, Users, UserPlus, Send, Flame, Camera, Minimize2,
   Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Heading2, Quote
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import DOMPurify from 'dompurify';
 import PostCard from '../components/PostCard';
+import PostComments from '../components/PostComments';
+import StoryViewer from '../components/messages/StoryViewer';
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } };
@@ -81,8 +83,7 @@ export default function Discover() {
   const [storyPreview, setStoryPreview] = useState(null);
   const [storyFileType, setStoryFileType] = useState(null); // 'image' | 'video'
   const [uploadingStory, setUploadingStory] = useState(false);
-  const [activeStoryGroup, setActiveStoryGroup] = useState(null);
-  const [currentStoryIndex, setCurrentStoryIndex] = useState(0);
+  const [storyAuthorId, setStoryAuthorId] = useState(null);
 
   const [selectedPost, setSelectedPost] = useState(null);
 
@@ -381,18 +382,7 @@ export default function Discover() {
     );
   };
 
-  const groupedStories = stories.reduce((acc, story) => {
-    const author = story?.author;
-    if (!author?._id) return acc;
-    const authorId = author._id;
-    if (!acc[authorId]) acc[authorId] = { author, stories: [] };
-    acc[authorId].stories.push(story);
-    return acc;
-  }, {});
-  const storyGroups = Object.values(groupedStories);
-
-  const nextStory = () => { if (currentStoryIndex < activeStoryGroup.stories.length - 1) setCurrentStoryIndex(currentStoryIndex + 1); else setActiveStoryGroup(null); };
-  const prevStory = () => { if (currentStoryIndex > 0) setCurrentStoryIndex(currentStoryIndex - 1); };
+  const storyGroups = stories;
 
   return (
     <div className="min-h-screen bg-[#F4F7FE] pb-24 font-sans">
@@ -473,12 +463,9 @@ export default function Discover() {
           </motion.div>
 
           {storyGroups.map((group) => (
-            <motion.div variants={fadeInUp} key={group.author._id} onClick={() => { setActiveStoryGroup(group); setCurrentStoryIndex(0); }} className="flex flex-col items-center min-w-[80px] cursor-pointer">
+            <motion.div variants={fadeInUp} key={group.authorId} onClick={() => setStoryAuthorId(group.authorId)} className="flex flex-col items-center min-w-[80px] cursor-pointer">
               <div className="relative w-20 h-24 rounded-2xl overflow-hidden border-2 border-[#00A3FF] bg-gray-200 shadow-sm">
                 <img src={getUserAvatar(group.author)} alt="story avatar" className="w-full h-full object-cover opacity-90" />
-                {group.stories.length > 1 && (
-                  <div className="absolute top-1 right-1 bg-black/50 text-white text-[8px] font-bold px-1.5 py-0.5 rounded-full">{group.stories.length}</div>
-                )}
               </div>
               <span className="text-[10px] font-bold text-gray-700 mt-1.5 truncate w-20 text-center">{(typeof group.author?.name === 'string' && group.author.name.trim().split(/\s+/)[0]) || 'User'}</span>
             </motion.div>
@@ -610,48 +597,61 @@ export default function Discover() {
         )}
       </div>
 
-      {/* STORY VIEWER */}
-      <AnimatePresence>
-        {activeStoryGroup && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black z-[100] flex flex-col">
-            <div className="flex gap-1 p-2 absolute top-0 left-0 right-0 z-10 bg-gradient-to-b from-black/60 to-transparent">
-              {activeStoryGroup.stories.map((_, i) => (<div key={i} className="h-1 flex-1 bg-white/30 rounded-full overflow-hidden"><div className={`h-full bg-white transition-all duration-300 ${i === currentStoryIndex ? 'w-full' : i < currentStoryIndex ? 'w-full' : 'w-0'}`} /></div>))}
-            </div>
-            <div className="flex items-center justify-between p-4 pt-6 absolute top-0 left-0 right-0 z-10">
-              <div className="flex items-center gap-3">
-                <img src={getUserAvatar(activeStoryGroup.author)} className="w-10 h-10 rounded-full border border-white/50 object-cover" alt={activeStoryGroup.author.name} />
-                <span className="text-white font-bold text-sm">{activeStoryGroup.author.name}</span>
-              </div>
-              <button onClick={() => setActiveStoryGroup(null)} className="text-white hover:bg-white/20 p-2 rounded-full transition"><X size={24} /></button>
-            </div>
-            <div className="flex-1 flex items-center justify-center relative px-4 md:px-20">
-              {activeStoryGroup.stories[currentStoryIndex].mediaType === 'image' ? (<img src={activeStoryGroup.stories[currentStoryIndex].mediaUrl} className="max-h-[80vh] max-w-full object-contain rounded-xl shadow-2xl" alt="Story" />) : (<video src={activeStoryGroup.stories[currentStoryIndex].mediaUrl} autoPlay controls className="max-h-[80vh] max-w-full rounded-xl shadow-2xl" />)}
-              {currentStoryIndex > 0 && (<button onClick={prevStory} className="absolute left-2 md:left-8 top-1/2 -translate-y-1/2 w-12 h-12 md:w-16 md:h-16 flex items-center justify-center bg-white/20 hover:bg-white/40 border border-white/30 text-white rounded-full transition backdrop-blur-md z-20 shadow-xl"><ChevronLeft size={32} /></button>)}
-              <button onClick={nextStory} className="absolute right-2 md:right-8 top-1/2 -translate-y-1/2 w-12 h-12 md:w-16 md:h-16 flex items-center justify-center bg-white/20 hover:bg-white/40 border border-white/30 text-white rounded-full transition backdrop-blur-md z-20 shadow-xl"><ChevronRight size={32} /></button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {storyAuthorId && (
+        <StoryViewer
+          key={storyAuthorId}
+          userId={storyAuthorId}
+          token={token}
+          onClose={() => {
+            setStoryAuthorId(null);
+            api.getStories(token).then(setStories).catch(console.error);
+          }}
+        />
+      )}
 
       {/* POST IMAGE MODAL */}
       <AnimatePresence>
         {selectedPost && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/95 z-[100] flex flex-col md:flex-row overflow-hidden backdrop-blur-sm">
             <button onClick={() => setSelectedPost(null)} className="absolute top-4 right-4 md:top-6 md:right-6 z-50 bg-white text-gray-900 hover:bg-red-500 hover:text-white px-5 py-2.5 rounded-full font-bold flex items-center gap-2 transition shadow-[0_0_20px_rgba(255,255,255,0.3)]"><Minimize2 size={18} /> <span className="hidden md:inline">Close</span></button>
-            <div className="flex-1 flex items-center justify-center p-4 md:p-10 bg-black/50 h-[50vh] md:h-full relative">
-              {selectedPost.mediaType === 'image' ? (<img src={selectedPost.mediaUrl} alt="Post" className="max-h-full max-w-full object-contain shadow-2xl rounded-lg" />) : (<video src={selectedPost.mediaUrl} controls className="max-h-full max-w-full shadow-2xl rounded-lg" />)}
-            </div>
-            <div className="w-full md:w-[450px] bg-white h-[50vh] md:h-full flex flex-col shadow-2xl">
+            {selectedPost.mediaUrl && (
+              <div className="flex-1 flex items-center justify-center p-4 md:p-10 bg-black/50 h-[50vh] md:h-full relative">
+                {selectedPost.mediaType === 'image' ? (
+                  <img src={selectedPost.mediaUrl} alt="Post" className="max-h-full max-w-full object-contain shadow-2xl rounded-lg" />
+                ) : selectedPost.mediaType === 'video' ? (
+                  <video src={selectedPost.mediaUrl} controls className="max-h-full max-w-full shadow-2xl rounded-lg" />
+                ) : (
+                  <a
+                    href={selectedPost.mediaUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-full bg-white px-5 py-3 text-sm font-bold text-gray-900"
+                  >
+                    Open attached document
+                  </a>
+                )}
+              </div>
+            )}
+            <div className={`w-full ${selectedPost.mediaUrl ? 'md:w-[450px]' : 'md:flex-1 md:max-w-3xl md:mx-auto'} bg-white h-[50vh] md:h-full flex flex-col shadow-2xl`}>
               <div className="p-4 border-b border-gray-100 flex items-center gap-3">
                 <img src={getUserAvatar(selectedPost.author)} className="w-10 h-10 rounded-full border border-gray-200 object-cover" alt={selectedPost.author.name} />
                 <div><h3 className="text-sm font-bold text-gray-900 flex items-center gap-1">{selectedPost.author.name} <CheckCircle2 size={14} className="text-[#00A3FF]" /></h3><p className="text-[10px] text-gray-500">{new Date(selectedPost.createdAt).toLocaleDateString()}</p></div>
               </div>
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
                 <div className="pb-4 border-b border-gray-100">{renderContent(selectedPost, true)}</div>
-                {selectedPost.comments?.length > 0 ? (selectedPost.comments.map((comment, i) => (<div key={i} className="flex gap-2">
-                  <img src={getUserAvatar(comment.user || { name: 'User' })} className="w-8 h-8 rounded-full shrink-0 object-cover" alt={comment.user?.name || 'User'} />
-                  <div className="bg-gray-50 p-2.5 rounded-xl rounded-tl-none flex-1"><span className="font-bold text-xs text-gray-900 block">{comment.user?.name || 'User'}</span><span className="text-sm text-gray-700">{comment.text}</span></div>
-                </div>))) : (<p className="text-center text-gray-400 text-sm py-4">No comments yet.</p>)}
+                <PostComments
+                  postId={selectedPost._id}
+                  postAuthorId={selectedPost.author?._id || selectedPost.author}
+                  comments={selectedPost.comments || []}
+                  currentUser={user}
+                  token={token}
+                  onCommentsChange={(nextComments) =>
+                    handlePostUpdate({
+                      _id: selectedPost._id,
+                      comments: nextComments,
+                    })
+                  }
+                />
               </div>
               <div className="border-t border-gray-100 p-3 bg-gray-50">
                 <div className="flex items-center justify-between mb-3">
@@ -669,6 +669,7 @@ export default function Discover() {
                     placeholder="Add a comment..."
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
+                    maxLength={1000}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();

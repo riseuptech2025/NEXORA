@@ -24,6 +24,7 @@ router.get('/business/dashboard', requireAuth, businessController.getBusinessDas
 // ---- generic posts ----
 router.post('/posts', requireAuth, upload.single('media'), socialController.createPost);
 router.get('/posts', requireAuth, socialController.getPosts);
+router.get('/posts/:id', requireAuth, socialController.getPostById);
 router.get('/posts/user/:id', requireAuth, socialController.getUserPosts);
 router.patch('/posts/:id', requireAuth, socialController.updatePost);
 router.delete('/posts/:id', requireAuth, socialController.deletePost);
@@ -31,6 +32,10 @@ router.patch('/posts/:id/visibility', requireAuth, socialController.updatePostVi
 router.put('/posts/:id/like', requireAuth, socialController.toggleLike);
 router.put('/posts/:id/save', requireAuth, socialController.toggleSave);
 router.post('/posts/:id/comment', requireAuth, socialController.addComment);
+router.put('/posts/:id/comments/:commentId/like', requireAuth, socialController.toggleCommentLike);
+router.post('/posts/:id/comments/:commentId/replies', requireAuth, socialController.replyToComment);
+router.delete('/posts/:id/comments/:commentId', requireAuth, socialController.deleteComment);
+router.delete('/posts/:id/comments/:commentId/replies/:replyId', requireAuth, socialController.deleteCommentReply);
 router.put('/posts/:id/share', requireAuth, socialController.sharePost);
 router.put('/posts/:id/view', requireAuth, socialController.incrementView);
 
@@ -62,5 +67,8 @@ router.put('/jobs/:id/share', requireAuth, socialController.shareJob);
 // ---- stories ----
 router.post('/stories', requireAuth, upload.single('media'), socialController.createStory);
 router.get('/stories', requireAuth, socialController.getStories);
+router.get('/stories/user/:userId', requireAuth, socialController.getStoriesByUser);
+router.get('/stories/:id', requireAuth, socialController.getStoryById);
+router.put('/stories/:id/seen', requireAuth, socialController.markStorySeen);
 
 module.exports = router;

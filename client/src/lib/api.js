@@ -44,12 +44,21 @@ getMyFeedback: (token) => request('/api/feedback/my', { token }),
 getMySavedPosts: (token) =>
   request('/api/social/posts/saved/my', { token }),
   getPosts: (token, tab = 'foryou') => request(`/api/social/posts?tab=${tab}`, { token }),
+  getPostById: (id, token) => request(`/api/social/posts/${id}`, { token }),
   incrementView: (postId, token) => request(`/api/social/posts/${postId}/view`, { method: 'PUT', token }),
   getUserPosts: (id, token) => request(`/api/social/posts/user/${id}`, { token }),
   getNotifications: (token) => request('/api/social/notifications', { token }),
   markNotificationsRead: (token) => request('/api/social/notifications/read', { method: 'PUT', token }),
   toggleLike: (id, token) => request(`/api/social/posts/${id}/like`, { method: 'PUT', token }),
   addComment: (id, text, token) => request(`/api/social/posts/${id}/comment`, { method: 'POST', body: { text }, token }),
+  toggleCommentLike: (postId, commentId, token) =>
+    request(`/api/social/posts/${postId}/comments/${commentId}/like`, { method: 'PUT', token }),
+  replyToComment: (postId, commentId, text, token) =>
+    request(`/api/social/posts/${postId}/comments/${commentId}/replies`, { method: 'POST', body: { text }, token }),
+  deleteComment: (postId, commentId, token) =>
+    request(`/api/social/posts/${postId}/comments/${commentId}`, { method: 'DELETE', token }),
+  deleteCommentReply: (postId, commentId, replyId, token) =>
+    request(`/api/social/posts/${postId}/comments/${commentId}/replies/${replyId}`, { method: 'DELETE', token }),
   sharePost: (id, token) => request(`/api/social/posts/${id}/share`, { method: 'PUT', token }),
   toggleSave: (id, token) => request(`/api/social/posts/${id}/save`, { method: 'PUT', token }),
   updatePostVisibility: (postId, visibility, token) =>
@@ -72,6 +81,9 @@ getMySavedPosts: (token) =>
   shareJob: (id, token) => request(`/api/social/jobs/${id}/share`, { method: 'PUT', token }),
   submitApplication: (jobId, data, token) => request(`/api/social/jobs/${jobId}/apply`, { method: 'POST', body: data, token }),
   getStories: (token) => request('/api/social/stories', { token }),
+  getStoriesByUser: (userId, token) =>
+    request(`/api/social/stories/user/${userId}`, { token }),
+  getStoryById: (id, token) => request(`/api/social/stories/${id}`, { token }),
   getNetwork: (token) => request('/api/social/network', { token }),
   updateProfile: (data, token) => request('/api/auth/update-profile', { method: 'PUT', body: data, token }),
   createStory: (formData, token) =>
@@ -89,4 +101,19 @@ getMySavedPosts: (token) =>
     return request('/api/social/business/upload', { method: 'POST', formData, token });
   },
 
+  // Chat
+  getConversations: (tab = 'all', token) =>
+    request(`/api/chat/conversations?tab=${encodeURIComponent(tab)}`, { token }),
+  getMessages: (userId, token) =>
+    request(`/api/chat/${userId}/messages`, { token }),
+  sendMessage: (userId, text, token) =>
+    request(`/api/chat/${userId}/messages`, { method: 'POST', body: { text }, token }),
+  toggleConversationStar: (conversationId, token) =>
+    request(`/api/chat/${conversationId}/star`, { method: 'PUT', token }),
+  searchCompanions: (q, token) =>
+    request(`/api/chat/search-companions?q=${encodeURIComponent(q || '')}`, { token }),
+
+  // Stories
+  markStorySeen: (storyId, token) =>
+    request(`/api/social/stories/${storyId}/seen`, { method: 'PUT', token }),
 };

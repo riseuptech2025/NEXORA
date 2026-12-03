@@ -255,6 +255,11 @@ Example API organization:
 | Users | `/api/users/profile` | GET |
 | Posts | `/api/posts` | GET |
 | Posts | `/api/posts` | POST |
+| Posts | `/api/social/posts/:id` | GET |
+| Comments | `/api/social/posts/:id/comments/:commentId/like` | PUT |
+| Comments | `/api/social/posts/:id/comments/:commentId/replies` | POST |
+| Comments | `/api/social/posts/:id/comments/:commentId` | DELETE |
+| Replies | `/api/social/posts/:id/comments/:commentId/replies/:replyId` | DELETE |
 | Comments | `/api/comments` | POST |
 | Messages | `/api/messages` | GET |
 | Jobs | `/api/jobs` | GET |
@@ -263,6 +268,8 @@ Example API organization:
 | Orders | `/api/orders` | POST |
 
 *These are illustrative endpoint conventions, not a guarantee that every route is currently implemented.*
+
+Post comments support likes, threaded replies, and deletion. Comment authors and post authors can delete a comment; reply authors, the parent comment author, and post authors can delete a reply. Comment authors receive notifications for likes and replies, but not unlikes. Post and comment activity notifications store destination IDs so clients can open the post and, when available, the relevant comment or reply. Follow notifications link to the follower's profile. The authenticated post lookup enforces the post's visibility rules.
 
 ## ⚙️ Installation & Setup
 
@@ -310,7 +317,7 @@ MONGODB_URI=your_mongodb_connection_string
 
 JWT_SECRET=your_secure_jwt_secret
 
-CLIENT_URL=http://localhost:8081
+FRONTEND_URL=http://localhost:5173
 
 CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
@@ -323,16 +330,16 @@ Add other environment variables only when their corresponding integrations are c
 
 ### 5. Start the Development Server
 
-If your package.json contains a development script:
+Create the Team Nexora account once before the admin app begins sending feedback messages:
 
 ```bash
-npm run dev
+npm run create-system-user
 ```
 
-Alternatively:
+Then start the API:
 
 ```bash
-node app.js
+node server.js
 ```
 
 ### 6. Verify the Server
@@ -369,15 +376,7 @@ For production, configure the appropriate backend URL through environment variab
 
 ## ⚡ Real-Time Communication
 
-Nexora is designed to support real-time features using Socket.IO.
-
-Potential applications include:
-
-- Real-time messaging.
-- Typing indicators.
-- Online status.
-- Live notifications.
-- Real-time conversation updates.
+The API uses Socket.IO for authenticated real-time chat events. The client connects to the same API host using its JWT. Deploy the API on a persistent Node.js host that supports long-lived WebSocket connections; serverless deployments may require a separate Socket.IO host.
 
 ## ☁️ External Integrations
 

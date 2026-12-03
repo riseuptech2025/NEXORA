@@ -1,6 +1,7 @@
 // server/controllers/feedbackAdminController.js
 const Feedback = require('../models/Feedback');
 const User = require('../models/User');
+const { sendSystemMessage } = require('../utils/systemMessage');
 
 // GET /api/admin/manage/feedback
 exports.listFeedback = async (req, res) => {
@@ -90,7 +91,24 @@ exports.acceptFeedback = async (req, res) => {
       await user.save();
     }
 
-    return res.json({ success: true, feedback, rewarded: reward });
+    let messageDeliveryError;
+    try {
+      await sendSystemMessage(
+        feedback.user,
+        `🎉 Bug Report Accepted!\n\n+${reward} NXC\n\nThank you for helping improve Nexora!\n\nGreat news — your feedback has been reviewed and accepted by our team.\n\nAs a token of appreciation, ${reward} NXC (Nexora Coins) have been credited to your account.\n\nYour feedback makes Nexora stronger, safer, and better for everyone. Keep helping us improve!\n\nThank you for being a valuable part of Nexora. ❤️\n\n— Team Nexora\nBy Riseup-Tech Software Company\n\nReward credited: +${reward} NXC`
+      );
+    } catch (error) {
+      console.error('Failed to send feedback acceptance chat message:', error);
+      messageDeliveryError = error.message;
+    }
+
+    return res.json({
+      success: true,
+      feedback,
+      rewarded: reward,
+      messageSent: !messageDeliveryError,
+      ...(messageDeliveryError ? { messageDeliveryError } : {}),
+    });
   } catch (err) {
     console.error('acceptFeedback error:', err);
     return res.status(500).json({ error: err.message });
@@ -129,7 +147,23 @@ exports.rejectFeedback = async (req, res) => {
       },
     });
 
-    return res.json({ success: true, feedback });
+    let messageDeliveryError;
+    try {
+      await sendSystemMessage(
+        feedback.user,
+        `Thanks for your feedback.\n\nAfter review, your report could not be accepted at this time. We still appreciate you taking the time to help us improve. ❤️\n\n— Team Nexora`
+      );
+    } catch (error) {
+      console.error('Failed to send feedback rejection chat message:', error);
+      messageDeliveryError = error.message;
+    }
+
+    return res.json({
+      success: true,
+      feedback,
+      messageSent: !messageDeliveryError,
+      ...(messageDeliveryError ? { messageDeliveryError } : {}),
+    });
   } catch (err) {
     console.error('rejectFeedback error:', err);
     return res.status(500).json({ error: err.message });

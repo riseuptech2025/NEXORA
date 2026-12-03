@@ -1,0 +1,11 @@
+{
+  "remoteName": "origin",
+  "projects": [
+    {
+      "id": "prj_YqHpvWqArlXAkQ5qkOvXbpwc8Fnn",
+      "name": "nexora-krb7",
+      "directory": "client",
+      "orgId": "team_iQCFQLI16j5JMZa5sEFPQ0YQ"
+    }
+  ]
+}

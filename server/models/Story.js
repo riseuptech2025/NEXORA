@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const storySchema = new mongoose.Schema({
   author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  viewers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   mediaUrl: { type: String, required: true },
   mediaType: { type: String, enum: ['image', 'video'], required: true },
   createdAt: { type: Date, default: Date.now, expires: '24h' } // <-- Auto-delete after 24h

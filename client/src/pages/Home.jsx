@@ -89,7 +89,11 @@ export default function Home() {
         failedRequests.push('applications');
       }
       if (notifRes.status === 'fulfilled') {
-        const list = Array.isArray(notifRes.value) ? notifRes.value : [];
+        const list = Array.isArray(notifRes.value)
+          ? notifRes.value
+          : Array.isArray(notifRes.value?.all)
+            ? notifRes.value.all
+            : [];
         setUnreadCount(list.filter((n) => !n.isRead).length);
       } else {
         failedRequests.push('notifications');

@@ -84,6 +84,8 @@ exports.toggleFollow = async (req, res) => {
                 type: 'follow',
                 sender: currentUserId,
                 message: `${currentUser.name} started following you.`,
+                targetType: 'profile',
+                targetId: currentUserId,
                 isRead: false,
                 createdAt: new Date(),
               },
@@ -149,6 +151,7 @@ exports.getUserProfile = async (req, res) => {
     let posts = await Post.find(postQuery)
       .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name profileImageUrl')
+      .populate('comments.replies.user', 'name profileImageUrl')
       .sort({ createdAt: -1 });
 
     if (!isOwner) {
@@ -268,6 +271,7 @@ exports.getPosts = async (req, res) => {
       })
         .populate('author', 'name occupation profileImageUrl')
         .populate('comments.user', 'name profileImageUrl')
+        .populate('comments.replies.user', 'name profileImageUrl')
         .sort({ createdAt: -1 })
         .limit(50);
 
@@ -296,6 +300,7 @@ exports.getPosts = async (req, res) => {
       const populated = await Post.populate(posts, [
         { path: 'author', select: 'name occupation profileImageUrl' },
         { path: 'comments.user', select: 'name profileImageUrl' },
+        { path: 'comments.replies.user', select: 'name profileImageUrl' },
       ]);
       return res.status(200).json(populated);
     }
@@ -303,12 +308,56 @@ exports.getPosts = async (req, res) => {
     const posts = await Post.find({ visibility: 'public' })
       .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name profileImageUrl')
+      .populate('comments.replies.user', 'name profileImageUrl')
       .sort({ createdAt: -1 })
       .limit(50);
 
     return res.status(200).json(posts);
   } catch (err) {
     console.error('Get posts error:', err);
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.getPostById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid post id' });
+    }
+
+    const post = await Post.findById(id)
+      .populate('author', 'name occupation profileImageUrl')
+      .populate('comments.user', 'name profileImageUrl')
+      .populate('comments.replies.user', 'name profileImageUrl');
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+
+    const viewerId = String(req.userId);
+    const authorReference = post.author?._id || post.author;
+    if (!authorReference) return res.status(404).json({ error: 'Post not found' });
+    const authorId = String(authorReference);
+    if (post.visibility === 'private' && viewerId !== authorId) {
+      return res.status(404).json({ error: 'Post not found' });
+    }
+
+    if (post.visibility === 'companions' && viewerId !== authorId) {
+      const [viewer, author] = await Promise.all([
+        User.findById(viewerId).select('following'),
+        User.findById(authorId).select('followers'),
+      ]);
+      const followsAuthor = (viewer?.following || []).some(
+        (userId) => String(userId) === authorId
+      );
+      const authorFollowsViewer = (author?.followers || []).some(
+        (userId) => String(userId) === viewerId
+      );
+      if (!followsAuthor || !authorFollowsViewer) {
+        return res.status(404).json({ error: 'Post not found' });
+      }
+    }
+
+    return res.status(200).json(post);
+  } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 };
@@ -328,6 +377,7 @@ exports.getUserPosts = async (req, res) => {
     const posts = await Post.find(query)
       .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name profileImageUrl')
+      .populate('comments.replies.user', 'name profileImageUrl')
       .sort({ createdAt: -1 });
 
     if (isOwner) return res.status(200).json(posts);
@@ -390,10 +440,25 @@ exports.getNotifications = async (req, res) => {
       .populate('notifications.sender', 'name profileImageUrl')
       .select('notifications');
     if (!user) return res.status(404).json({ error: 'User not found' });
-    const sorted = user.notifications
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, 100);
-    return res.status(200).json(sorted);
+
+    const sorted = [...user.notifications].sort(
+      (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+    );
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const newNotifications = sorted.filter(
+      (notification) =>
+        !notification.isRead || new Date(notification.createdAt).getTime() > dayAgo
+    );
+    const oldNotifications = sorted.filter(
+      (notification) =>
+        notification.isRead && new Date(notification.createdAt).getTime() <= dayAgo
+    );
+
+    return res.status(200).json({
+      all: sorted,
+      newNotifications,
+      oldNotifications,
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -460,6 +525,8 @@ exports.toggleLike = async (req, res) => {
             type: 'like',
             sender: req.userId,
             message: `${currentUser.name} liked your post.`,
+            targetType: 'post',
+            targetId: post._id,
             isRead: false,
           },
         },
@@ -478,19 +545,22 @@ exports.toggleLike = async (req, res) => {
 exports.addComment = async (req, res) => {
   try {
     const { text } = req.body;
-    if (!text || !text.trim()) {
+    if (typeof text !== 'string' || !text.trim()) {
       return res.status(400).json({ error: 'Comment text is required' });
+    }
+    if (text.trim().length > 1000) {
+      return res.status(400).json({ error: 'Comment text cannot exceed 1000 characters' });
     }
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ error: 'Post not found' });
 
-    post.comments.push({ user: req.userId, text: text.trim() });
+    post.comments.push({ user: req.userId, text: text.trim(), likes: [], replies: [] });
     await post.save();
 
     const populated = await Post.findById(post._id).populate(
       'comments.user',
       'name profileImageUrl'
-    );
+    ).populate('comments.replies.user', 'name profileImageUrl');
     const addedComment = populated.comments[populated.comments.length - 1];
 
     if (String(post.author) !== String(req.userId)) {
@@ -501,6 +571,9 @@ exports.addComment = async (req, res) => {
             type: 'comment',
             sender: req.userId,
             message: `${currentUser.name} commented on your post.`,
+            targetType: 'post',
+            targetId: post._id,
+            commentId: addedComment._id,
             isRead: false,
           },
         },
@@ -510,6 +583,192 @@ exports.addComment = async (req, res) => {
     return res
       .status(201)
       .json({ comment: addedComment, commentsCount: post.comments.length });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.toggleCommentLike = async (req, res) => {
+  try {
+    const { id: postId, commentId } = req.params;
+    if (
+      !mongoose.Types.ObjectId.isValid(postId) ||
+      !mongoose.Types.ObjectId.isValid(commentId)
+    ) {
+      return res.status(400).json({ error: 'Invalid post or comment id' });
+    }
+
+    const post = await Post.findById(postId);
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    const comment = post.comments.id(commentId);
+    if (!comment) return res.status(404).json({ error: 'Comment not found' });
+
+    const isLiked = comment.likes.some(
+      (userId) => String(userId) === String(req.userId)
+    );
+    if (isLiked) comment.likes.pull(req.userId);
+    else comment.likes.addToSet(req.userId);
+    await post.save();
+
+    let notificationError;
+    if (!isLiked && String(comment.user) !== String(req.userId)) {
+      try {
+        const actor = await User.findById(req.userId).select('name');
+        if (!actor) throw new Error('Acting user not found');
+        const recipient = await User.findByIdAndUpdate(comment.user, {
+          $push: {
+            notifications: {
+              type: 'like',
+              sender: req.userId,
+              message: `${actor.name} liked your comment: "${comment.text.slice(0, 100)}"`,
+              targetType: 'post',
+              targetId: post._id,
+              commentId: comment._id,
+              isRead: false,
+              createdAt: new Date(),
+            },
+          },
+        });
+        if (!recipient) throw new Error('Comment author not found');
+      } catch (error) {
+        console.error('Comment like saved, but notification failed:', error);
+        notificationError = 'The like was saved, but its notification could not be delivered.';
+      }
+    }
+
+    return res.status(200).json({
+      isLiked: !isLiked,
+      likes: comment.likes.map(String),
+      likesCount: comment.likes.length,
+      ...(notificationError ? { notificationError } : {}),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.replyToComment = async (req, res) => {
+  try {
+    const { id: postId, commentId } = req.params;
+    const text = req.body?.text;
+    if (
+      !mongoose.Types.ObjectId.isValid(postId) ||
+      !mongoose.Types.ObjectId.isValid(commentId)
+    ) {
+      return res.status(400).json({ error: 'Invalid post or comment id' });
+    }
+    if (typeof text !== 'string' || !text.trim()) {
+      return res.status(400).json({ error: 'Reply text is required' });
+    }
+    if (text.trim().length > 1000) {
+      return res.status(400).json({ error: 'Reply cannot exceed 1000 characters' });
+    }
+
+    const post = await Post.findById(postId);
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    const comment = post.comments.id(commentId);
+    if (!comment) return res.status(404).json({ error: 'Comment not found' });
+
+    comment.replies.push({ user: req.userId, text: text.trim() });
+    const replyId = comment.replies[comment.replies.length - 1]._id;
+    await post.save();
+
+    let notificationError;
+    if (String(comment.user) !== String(req.userId)) {
+      try {
+        const actor = await User.findById(req.userId).select('name');
+        if (!actor) throw new Error('Acting user not found');
+        const recipient = await User.findByIdAndUpdate(comment.user, {
+          $push: {
+            notifications: {
+              type: 'comment',
+              sender: req.userId,
+              message: `${actor.name} replied to your comment: "${text.trim().slice(0, 100)}"`,
+              targetType: 'post',
+              targetId: post._id,
+              commentId: comment._id,
+              replyId,
+              isRead: false,
+              createdAt: new Date(),
+            },
+          },
+        });
+        if (!recipient) throw new Error('Comment author not found');
+      } catch (error) {
+        console.error('Comment reply saved, but notification failed:', error);
+        notificationError = 'The reply was saved, but its notification could not be delivered.';
+      }
+    }
+
+    await post.populate('comments.replies.user', 'name profileImageUrl');
+    const updatedComment = post.comments.id(commentId);
+    const reply = updatedComment.replies[updatedComment.replies.length - 1];
+    return res.status(201).json({
+      reply,
+      ...(notificationError ? { notificationError } : {}),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.deleteComment = async (req, res) => {
+  try {
+    const { id: postId, commentId } = req.params;
+    if (
+      !mongoose.Types.ObjectId.isValid(postId) ||
+      !mongoose.Types.ObjectId.isValid(commentId)
+    ) {
+      return res.status(400).json({ error: 'Invalid post or comment id' });
+    }
+
+    const post = await Post.findById(postId);
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    const comment = post.comments.id(commentId);
+    if (!comment) return res.status(404).json({ error: 'Comment not found' });
+
+    const isCommentAuthor = String(comment.user) === String(req.userId);
+    const isPostAuthor = String(post.author) === String(req.userId);
+    if (!isCommentAuthor && !isPostAuthor) {
+      return res.status(403).json({ error: 'You cannot delete this comment' });
+    }
+
+    post.comments.pull(commentId);
+    await post.save();
+    return res.status(200).json({ success: true, commentId });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.deleteCommentReply = async (req, res) => {
+  try {
+    const { id: postId, commentId, replyId } = req.params;
+    if (
+      !mongoose.Types.ObjectId.isValid(postId) ||
+      !mongoose.Types.ObjectId.isValid(commentId) ||
+      !mongoose.Types.ObjectId.isValid(replyId)
+    ) {
+      return res.status(400).json({ error: 'Invalid post, comment, or reply id' });
+    }
+
+    const post = await Post.findById(postId);
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    const comment = post.comments.id(commentId);
+    if (!comment) return res.status(404).json({ error: 'Comment not found' });
+    const reply = comment.replies.id(replyId);
+    if (!reply) return res.status(404).json({ error: 'Reply not found' });
+
+    const isReplyAuthor = String(reply.user) === String(req.userId);
+    const isCommentAuthor = String(comment.user) === String(req.userId);
+    const isPostAuthor = String(post.author) === String(req.userId);
+    if (!isReplyAuthor && !isCommentAuthor && !isPostAuthor) {
+      return res.status(403).json({ error: 'You cannot delete this reply' });
+    }
+
+    comment.replies.pull(replyId);
+    await post.save();
+    return res.status(200).json({ success: true, replyId });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -532,6 +791,8 @@ exports.sharePost = async (req, res) => {
             type: 'share',
             sender: req.userId,
             message: `${currentUser.name} shared your post.`,
+            targetType: 'post',
+            targetId: post._id,
             isRead: false,
           },
         },
@@ -699,6 +960,73 @@ exports.getStories = async (req, res) => {
     const stories = await Story.find()
       .populate('author', 'name profileImageUrl')
       .sort({ createdAt: -1 });
+    const currentUserId = String(req.userId);
+    const byAuthor = new Map();
+
+    for (const story of stories) {
+      const authorId = String(story.author?._id || '');
+      if (!authorId || byAuthor.has(authorId)) continue;
+
+      byAuthor.set(authorId, {
+        authorId,
+        author: story.author,
+        latestStoryId: story._id,
+        latestMediaUrl: story.mediaUrl,
+        latestMediaType: story.mediaType,
+        seen: (story.viewers || []).some(
+          (viewerId) => String(viewerId) === currentUserId
+        ),
+        createdAt: story.createdAt,
+      });
+    }
+
+    return res.status(200).json(Array.from(byAuthor.values()));
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.getStoryById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid story id' });
+    }
+
+    const story = await Story.findById(id).populate(
+      'author',
+      'name profileImageUrl'
+    );
+    if (!story) return res.status(404).json({ error: 'Story not found' });
+
+    const storyData = story.toObject();
+    delete storyData.viewers;
+
+    return res.status(200).json({
+      ...storyData,
+      seenByMe: (story.viewers || []).some(
+        (viewerId) => String(viewerId) === String(req.userId)
+      ),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.getStoriesByUser = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ error: 'Invalid user id' });
+    }
+
+    const stories = await Story.find({
+      author: userId,
+      createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    })
+      .select('-viewers')
+      .populate('author', 'name profileImageUrl')
+      .sort({ createdAt: -1 });
     return res.status(200).json(stories);
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -850,6 +1178,7 @@ exports.getMySavedPosts = async (req, res) => {
     const posts = await Post.find({ saves: req.userId })
       .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name profileImageUrl')
+      .populate('comments.replies.user', 'name profileImageUrl')
       .sort({ createdAt: -1 })
       .lean();
     return res.status(200).json(posts);
@@ -933,7 +1262,8 @@ exports.updatePost = async (req, res) => {
 
     const populated = await Post.findById(post._id)
       .populate('author', 'name occupation profileImageUrl')
-      .populate('comments.user', 'name profileImageUrl');
+      .populate('comments.user', 'name profileImageUrl')
+      .populate('comments.replies.user', 'name profileImageUrl');
 
     return res.status(200).json(populated);
   } catch (err) {
@@ -980,6 +1310,26 @@ exports.deletePost = async (req, res) => {
     return res.status(200).json({ success: true, deletedId: id });
   } catch (err) {
     console.error('deletePost error:', err);
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+
+exports.markStorySeen = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid story id' });
+    }
+
+    const story = await Story.findByIdAndUpdate(
+      id,
+      { $addToSet: { viewers: req.userId } },
+      { new: true }
+    );
+    if (!story) return res.status(404).json({ error: 'Story not found' });
+    return res.status(200).json({ success: true });
+  } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 };

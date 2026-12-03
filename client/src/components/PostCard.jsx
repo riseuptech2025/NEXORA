@@ -6,9 +6,11 @@ import {
   Heart, MessageCircle, Share2, Bookmark, Send, MoreHorizontal,
   ShieldCheck, Globe, Users, Lock, Loader2,
   Pencil, Trash2, X, Save,
+  Maximize2,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import ShareSheet from './ShareSheet';
+import PostComments from './PostComments';
 
 const visibilityMeta = {
   public:     { icon: Globe,  label: 'Public',     color: 'text-green-600' },
@@ -32,17 +34,23 @@ export default function PostCard({
   onUpdate,
   onDelete,
   showVisibilityControl = false,
+  initialCommentsOpen = false,
+  showFullContent = false,
+  highlightCommentId,
+  highlightReplyId,
+  onMediaClick,
 }) {
   const navigate = useNavigate();
 
   const [likes, setLikes]       = useState(post.likes || []);
   const [saves, setSaves]       = useState(post.saves || []);
-  const [comments, setComments] = useState(post.comments || []);
   const [shares, setShares]     = useState(post.shares || 0);
   const [visibility, setVis]    = useState(post.visibility || 'public');
   const [content, setContent]   = useState(post.content || '');
+  const comments = post.comments || [];
 
-  const [showComments, setShowComments] = useState(false);
+  const [showComments, setShowComments] = useState(initialCommentsOpen);
+  const [contentExpanded, setContentExpanded] = useState(false);
   const [commentText, setCommentText]   = useState('');
   const [submitting, setSubmitting]     = useState(false);
   const [shareOpen, setShareOpen]       = useState(false);
@@ -153,7 +161,6 @@ export default function PostCard({
           createdAt: new Date().toISOString(),
         };
       const next = [...comments, added];
-      setComments(next);
       sync({ comments: next });
       setCommentText('');
     } catch (err) {
@@ -222,6 +229,16 @@ export default function PostCard({
 
   const vMeta = visibilityMeta[visibility] || visibilityMeta.public;
   const VIcon = vMeta.icon;
+  const contentWords = content.trim().split(/\s+/).filter(Boolean);
+  const hasMoreContent = contentWords.length > 25;
+  const displayedContent =
+    showFullContent || contentExpanded || !hasMoreContent
+      ? content
+      : `${contentWords.slice(0, 25).join(' ')}...`;
+  const openPost = () => {
+    if (onMediaClick) onMediaClick();
+    else navigate(`/post/${post._id}`);
+  };
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
@@ -325,20 +342,49 @@ export default function PostCard({
 
       {/* CONTENT */}
       {content && (
-        <p className="px-4 pb-3 text-sm text-gray-800 leading-relaxed whitespace-pre-wrap break-words">
-          {content}
-        </p>
+        <div className="px-4 pb-3">
+          <button
+            type="button"
+            onClick={openPost}
+            className="w-full text-left text-sm text-gray-800 leading-relaxed whitespace-pre-wrap break-words"
+          >
+            {displayedContent}
+          </button>
+          {hasMoreContent && !showFullContent && !contentExpanded && (
+            <button
+              type="button"
+              onClick={() => setContentExpanded(true)}
+              className="mt-1 text-xs font-semibold text-[#00A3FF] hover:underline"
+            >
+              more...
+            </button>
+          )}
+        </div>
       )}
 
       {/* MEDIA */}
       {post.mediaUrl && post.mediaType === 'image' && (
         <div className="w-full max-h-96 overflow-hidden bg-gray-100">
-          <img src={post.mediaUrl} alt="Post media" className="w-full h-full max-h-96 object-cover" />
+          <button type="button" onClick={openPost} className="w-full">
+            <img
+              src={post.mediaUrl}
+              alt="Post media"
+              className="w-full h-full max-h-96 object-cover"
+            />
+          </button>
         </div>
       )}
       {post.mediaUrl && post.mediaType === 'video' && (
-        <div className="w-full max-h-96 overflow-hidden bg-black">
+        <div className="relative w-full max-h-96 overflow-hidden bg-black">
           <video src={post.mediaUrl} controls className="w-full h-full max-h-96" />
+          <button
+            type="button"
+            onClick={openPost}
+            aria-label="Open full post"
+            className="absolute right-3 top-3 rounded-full bg-black/60 p-2 text-white hover:bg-black/80"
+          >
+            <Maximize2 size={16} />
+          </button>
         </div>
       )}
 
@@ -351,7 +397,16 @@ export default function PostCard({
           <span className="ml-0.5 font-medium">{likes.length}</span>
         </div>
         <div className="flex gap-2 font-medium">
-          <span>{comments.length} comments</span> • <span>{shares} shares</span>
+          <button
+            type="button"
+            onClick={() => setShowComments(true)}
+            className="hover:text-[#00A3FF]"
+            aria-label={`Open ${comments.length} comments`}
+          >
+            {comments.length} comments
+          </button>
+          <span>•</span>
+          <span>{shares} shares</span>
         </div>
       </div>
 
@@ -402,27 +457,17 @@ export default function PostCard({
             exit={{ height: 0, opacity: 0 }}
             className="border-t border-gray-100 bg-white"
           >
-            <div className="p-3 space-y-2 max-h-64 overflow-y-auto">
-              {comments.length === 0 && (
-                <p className="text-xs text-gray-400 text-center py-2">
-                  Be the first to comment.
-                </p>
-              )}
-              {comments.map((c, i) => (
-                <div key={c._id || i} className="flex gap-2">
-                  <img
-                    src={getUserAvatar(c.user)}
-                    alt=""
-                    className="w-6 h-6 rounded-full border border-gray-200 shrink-0"
-                  />
-                  <div className="bg-gray-50 rounded-lg px-2 py-1 flex-1 min-w-0">
-                    <p className="text-[11px] font-bold text-gray-800">
-                      {c.user?.name || 'User'}
-                    </p>
-                    <p className="text-xs text-gray-700 break-words">{c.text}</p>
-                  </div>
-                </div>
-              ))}
+            <div className="p-3 max-h-80 overflow-y-auto">
+              <PostComments
+                postId={post._id}
+                postAuthorId={authorId}
+                comments={comments}
+                currentUser={currentUser}
+                token={token}
+                highlightCommentId={highlightCommentId}
+                highlightReplyId={highlightReplyId}
+                onCommentsChange={(nextComments) => sync({ comments: nextComments })}
+              />
             </div>
             <form
               onSubmit={handleCommentSubmit}
@@ -431,6 +476,7 @@ export default function PostCard({
               <input
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
+                maxLength={1000}
                 placeholder="Write a comment..."
                 className="flex-1 text-xs bg-gray-50 border border-gray-200 rounded-full px-3 py-2 outline-none focus:ring-2 focus:ring-[#00A3FF]"
                 disabled={submitting}

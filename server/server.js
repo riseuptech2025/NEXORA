@@ -1,10 +1,13 @@
 // server/index.js
 require('dotenv').config();
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const connectDB = require('./config/db');
+const { Server } = require('socket.io');
+const { setupSocket } = require('./socket');
 
 // FIX: validate required env at boot
 const REQUIRED_ENV = [
@@ -19,6 +22,7 @@ for (const k of REQUIRED_ENV) {
 }
 
 const app = express();
+const server = http.createServer(app);
 
 // FIX: multi-origin CORS
 const allowedOrigins = (process.env.FRONTEND_URL || '')
@@ -36,6 +40,18 @@ app.use(
     credentials: true,
   })
 );
+
+const io = new Server(server, {
+  cors: {
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error('Not allowed by CORS'));
+    },
+    credentials: true,
+  },
+});
+setupSocket(io);
+app.set('io', io);
 
 app.use(helmet());
 app.use(express.json({ limit: '1mb' }));
@@ -57,6 +73,7 @@ app.get('/', (_req, res) => res.json({ ok: true, service: 'Nexora API' }));
 
 app.use('/api/auth/request-otp', otpLimiter);
 app.use('/api/auth', authLimiter, require('./routes/auth'));
+app.use('/api/chat', require('./routes/chat'));
 app.use('/api/social', require('./routes/social'));
 app.use('/api/feedback', require('./routes/feedback'));
 
@@ -73,7 +90,7 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 5000;
 connectDB()
-  .then(() => app.listen(PORT, () => console.log(`🚀 API on http://localhost:${PORT}`)))
+  .then(() => server.listen(PORT, () => console.log(`🚀 API on http://localhost:${PORT}`)))
   .catch((err) => {
     console.error('❌ DB connection failed:', err.message);
     process.exit(1);
