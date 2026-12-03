@@ -89,7 +89,13 @@ export default function PostDetails() {
             initialCommentsOpen
             highlightCommentId={commentId}
             highlightReplyId={replyId}
-            onUpdate={(patch) => setPost((current) => ({ ...current, ...patch }))}
+            onUpdate={(patch) =>
+              setLoadResult((current) =>
+                current?.key === requestKey && current.post
+                  ? { ...current, post: { ...current.post, ...patch } }
+                  : current
+              )
+            }
             onDelete={() => navigate('/discover')}
           />
         ) : null}
