@@ -9,10 +9,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
-import DOMPurify from 'dompurify';
 import PostCard from '../components/PostCard';
 import PostComments from '../components/PostComments';
 import StoryViewer from '../components/messages/StoryViewer';
+import RichTextContent from '../components/RichTextContent';
+import { getRichTextPlainText } from '../lib/richText';
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } };
@@ -361,22 +362,17 @@ export default function Discover() {
   };
 
   const renderContent = (post, isModal = false) => {
-    const safeHtml = DOMPurify.sanitize(post?.content || '', { USE_PROFILES: { html: true }, ADD_ATTR: ['target', 'rel'] });
-    const tempDiv = document.createElement("div");
-    tempDiv.innerHTML = safeHtml;
-    const plainText = tempDiv.innerText || tempDiv.textContent || "";
-    const words = plainText.trim().split(/\s+/);
+    const words = getRichTextPlainText(post?.content).trim().split(/\s+/).filter(Boolean);
     const isExpanded = expandedPosts[post._id];
 
     if (words.length <= 25 || isExpanded || isModal) {
       return (
-        <div className={`post-rich-content text-sm text-gray-800 leading-relaxed mb-2 break-words ${isModal ? 'text-base' : ''}`} dangerouslySetInnerHTML={{ __html: safeHtml }} />
+        <RichTextContent html={post?.content} className={`text-sm text-gray-800 leading-relaxed mb-2 break-words ${isModal ? 'text-base' : ''}`} />
       );
     }
-    const truncatedHtml = words.slice(0, 25).join(' ') + '... ';
     return (
       <div className="text-sm text-gray-800 leading-relaxed mb-2">
-        {truncatedHtml}
+        <RichTextContent html={post?.content} className="line-clamp-5 break-words" />
         <button onClick={() => setExpandedPosts({ ...expandedPosts, [post._id]: true })} className="text-[#00A3FF] font-bold hover:underline">Read More</button>
       </div>
     );

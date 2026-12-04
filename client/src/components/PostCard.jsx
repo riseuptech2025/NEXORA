@@ -11,6 +11,8 @@ import {
 import { api } from '../lib/api';
 import ShareSheet from './ShareSheet';
 import PostComments from './PostComments';
+import RichTextContent from './RichTextContent';
+import { getRichTextPlainText } from '../lib/richText';
 
 const visibilityMeta = {
   public:     { icon: Globe,  label: 'Public',     color: 'text-green-600' },
@@ -242,16 +244,17 @@ export default function PostCard({
 
   const vMeta = visibilityMeta[visibility] || visibilityMeta.public;
   const VIcon = vMeta.icon;
-  const contentWords = content.trim().split(/\s+/).filter(Boolean);
+  const contentWords = getRichTextPlainText(content).trim().split(/\s+/).filter(Boolean);
   const hasMoreContent = contentWords.length > 25;
-  const displayedContent =
-    showFullContent || contentExpanded || !hasMoreContent
-      ? content
-      : `${contentWords.slice(0, 25).join(' ')}...`;
+  const contentIsClamped = !showFullContent && !contentExpanded && hasMoreContent;
   const openPost = () => {
     // Reading a post remains available to guests.
     if (onMediaClick) onMediaClick();
     else navigate(`/post/${post._id}`);
+  };
+  const handleContentClick = (event) => {
+    if (event.target.closest('a')) return;
+    openPost();
   };
 
   return (
@@ -360,14 +363,24 @@ export default function PostCard({
       {/* CONTENT */}
       {content && (
         <div className="px-4 pb-3">
-          <button
-            type="button"
-            onClick={openPost}
-            className="w-full text-left text-sm text-gray-800 leading-relaxed whitespace-pre-wrap break-words"
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={handleContentClick}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openPost();
+              }
+            }}
+            className="w-full text-left text-sm text-gray-800 leading-relaxed break-words cursor-pointer"
           >
-            {displayedContent}
-          </button>
-          {hasMoreContent && !showFullContent && !contentExpanded && (
+            <RichTextContent
+              html={content}
+              className={contentIsClamped ? 'line-clamp-5' : ''}
+            />
+          </div>
+          {contentIsClamped && (
             <button
               type="button"
               onClick={() => setContentExpanded(true)}

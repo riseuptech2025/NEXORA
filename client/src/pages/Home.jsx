@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import RichTextContent from '../components/RichTextContent';
 
 const APP_DOWNLOAD_URL = 'https://github.com/ramanand00/Nexora-Android/releases/download/v1.0.1/nexora.1.apk';
 
@@ -544,7 +545,7 @@ export default function Home() {
                     <p className="text-[9px] text-gray-500">{new Date(post.createdAt).toLocaleDateString()}</p>
                   </div>
                 </div>
-                <p className="text-xs text-gray-600 line-clamp-3 mb-2">{post.content}</p>
+                <RichTextContent html={post.content} className="text-xs text-gray-600 line-clamp-3 mb-2" />
                 {post.mediaUrl && <img src={post.mediaUrl} className="w-full h-32 object-cover rounded-lg mb-2" />}
                 <div className="flex items-center gap-4 text-[10px] text-gray-500 border-t border-gray-200 pt-2">
                   <span className="flex items-center gap-1"><Heart size={12} /> {post.likes?.length || 0}</span>

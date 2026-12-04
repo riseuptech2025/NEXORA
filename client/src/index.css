@@ -6,3 +6,61 @@ body {
   overflow-x: hidden;
 }
 
+.post-rich-content {
+  overflow-wrap: anywhere;
+}
+
+.post-rich-content p {
+  margin: 0.35em 0;
+}
+
+.post-rich-content p:first-child,
+.post-rich-content h2:first-child,
+.post-rich-content blockquote:first-child,
+.post-rich-content ul:first-child,
+.post-rich-content ol:first-child {
+  margin-top: 0;
+}
+
+.post-rich-content p:last-child,
+.post-rich-content h2:last-child,
+.post-rich-content blockquote:last-child,
+.post-rich-content ul:last-child,
+.post-rich-content ol:last-child {
+  margin-bottom: 0;
+}
+
+.post-rich-content h2 {
+  margin: 0.6em 0 0.35em;
+  font-size: 1.2em;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.post-rich-content ul,
+.post-rich-content ol {
+  margin: 0.4em 0;
+  padding-left: 1.5rem;
+}
+
+.post-rich-content ul {
+  list-style: disc;
+}
+
+.post-rich-content ol {
+  list-style: decimal;
+}
+
+.post-rich-content blockquote {
+  margin: 0.6em 0;
+  border-left: 3px solid #00a3ff;
+  padding-left: 0.8rem;
+  color: #4b5563;
+}
+
+.post-rich-content a {
+  color: #0284c7;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
