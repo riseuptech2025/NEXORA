@@ -8,14 +8,18 @@ const USER_KEY = 'nexora_user';
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
 
   // Load user from localStorage on mount
   useEffect(() => {
-    const token = localStorage.getItem(TOKEN_KEY);
     const storedUser = localStorage.getItem(USER_KEY);
 
     if (storedUser) {
-      setUser(JSON.parse(storedUser));
+      try {
+        setUser(JSON.parse(storedUser));
+      } catch {
+        localStorage.removeItem(USER_KEY);
+      }
     }
 
     if (!token) {
@@ -31,15 +35,17 @@ export function AuthProvider({ children }) {
       .catch(() => {
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
+        setToken(null);
         setUser(null);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [token]);
 
   const login = useCallback(async (email, password) => {
     const { token, user } = await api.login({ email, password });
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USER_KEY, JSON.stringify(user));
+    setToken(token);
     setUser(user);
     return user;
   }, []);
@@ -48,6 +54,7 @@ export function AuthProvider({ children }) {
     const { token, user } = await api.signup(payload);
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USER_KEY, JSON.stringify(user));
+    setToken(token);
     setUser(user);
     return user;
   }, []);
@@ -55,12 +62,16 @@ export function AuthProvider({ children }) {
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    setToken(null);
     setUser(null);
   }, []);
 
+  const isAuthenticated = Boolean(token && user);
+  const isGuest = !loading && !isAuthenticated;
+
   // IMPORTANT: Expose setUser so Profile.jsx can update it
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, logout, setUser }}>
+    <AuthContext.Provider value={{ user, token, loading, isAuthenticated, isGuest, login, signup, logout, setUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -14,6 +14,7 @@ const upload = multer({
 const socialController = require('../controllers/socialController');
 const businessController = require('../controllers/businessController');
 const { requireAuth } = require('../middleware/auth');
+const { optionalAuth } = require('../middleware/optionalAuth');
 
 // ---- specific routes FIRST ----
 router.get('/posts/saved/my', requireAuth, socialController.getMySavedPosts);
@@ -23,8 +24,8 @@ router.get('/business/dashboard', requireAuth, businessController.getBusinessDas
 
 // ---- generic posts ----
 router.post('/posts', requireAuth, upload.single('media'), socialController.createPost);
-router.get('/posts', requireAuth, socialController.getPosts);
-router.get('/posts/:id', requireAuth, socialController.getPostById);
+router.get('/posts', optionalAuth, socialController.getPosts);
+router.get('/posts/:id', optionalAuth, socialController.getPostById);
 router.get('/posts/user/:id', requireAuth, socialController.getUserPosts);
 router.patch('/posts/:id', requireAuth, socialController.updatePost);
 router.delete('/posts/:id', requireAuth, socialController.deletePost);
@@ -41,7 +42,7 @@ router.put('/posts/:id/view', requireAuth, socialController.incrementView);
 
 // ---- users / network ----
 router.post('/follow/:id', requireAuth, socialController.toggleFollow);
-router.get('/user/:id', requireAuth, socialController.getUserProfile);
+router.get('/user/:id', optionalAuth, socialController.getUserProfile);
 router.get('/suggestions', requireAuth, socialController.getSuggestions);
 router.get('/network', requireAuth, socialController.getNetwork);
 router.get('/notifications', requireAuth, socialController.getNotifications);
@@ -56,8 +57,8 @@ router.delete('/business/jobs/:id', requireAuth, businessController.deleteJob);
 router.put('/business/applications/:id', requireAuth, businessController.updateApplicationStatus);
 
 // ---- jobs ----
-router.get('/jobs', requireAuth, socialController.getAllJobs);
-router.get('/jobs/:id', requireAuth, socialController.getJobDetails); // only once
+router.get('/jobs', optionalAuth, socialController.getAllJobs);
+router.get('/jobs/:id', optionalAuth, socialController.getJobDetails); // only once
 router.post('/jobs/:jobId/apply', requireAuth, socialController.submitApplication);
 router.put('/jobs/:id/like', requireAuth, socialController.toggleJobLike);
 router.put('/jobs/:id/save', requireAuth, socialController.toggleJobSave);

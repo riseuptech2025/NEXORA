@@ -24,7 +24,7 @@ const EDGE_PAD = 12;
 const MENU_PAD = 10;
 
 export default function Layout() {
-  const { logout } = useAuth();
+  const { logout, isGuest } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -46,7 +46,7 @@ export default function Layout() {
   const navItems = [
     { icon: HomeIcon, label: 'Home', path: '/home' },
     { icon: Compass, label: 'Discover', path: '/discover' },
-    { icon: Bot, label: 'Nexon AI', path: '/roshy-ai' },
+    { icon: Bot, label: 'Nexon AI', path: '/nexon-ai' },
     { icon: Briefcase, label: 'Work', path: '/work' },
     { icon: User, label: 'Profile', path: '/profile' },
   ];
@@ -57,6 +57,14 @@ export default function Layout() {
   const handleLogout = () => {
     logout();
     navigate('/login');
+  };
+
+  const guardAuthNavigation = (path) => {
+    if (isGuest) {
+      navigate('/login', { state: { from: path } });
+      return;
+    }
+    navigate(path);
   };
 
   // Include the Feedback item in mobile float math
@@ -136,7 +144,9 @@ export default function Layout() {
             return (
               <button
                 key={item.label}
-                onClick={() => navigate(item.path)}
+                onClick={() => ['/nexon-ai', '/profile'].includes(item.path)
+                  ? guardAuthNavigation(item.path)
+                  : navigate(item.path)}
                 className={`w-full flex items-center gap-4 px-4 py-3 rounded-xl transition-all ${
                   active
                     ? 'bg-gradient-to-r from-[#0055FF] to-[#00A3FF] text-white shadow-lg shadow-blue-500/30'
@@ -153,7 +163,7 @@ export default function Layout() {
 
           {/* Feedback button */}
           <button
-            onClick={() => setFeedbackOpen(true)}
+            onClick={() => isGuest ? navigate('/login', { state: { from: '/feedback' } }) : setFeedbackOpen(true)}
             className="w-full flex items-center gap-4 px-4 py-3 rounded-xl text-[#00A3FF] bg-white/5 border border-white/10 hover:bg-white/10 transition"
           >
             <MessageSquarePlus size={20} />
@@ -176,7 +186,7 @@ export default function Layout() {
     </p>
 
     <button
-      onClick={() => navigate('/premium')}
+      onClick={() => guardAuthNavigation('/premium')}
       className="w-full bg-white text-[#031A4A] font-bold text-xs py-3 rounded-lg hover:bg-gray-100 transition-all active:scale-95"
     >
       Upgrade Now
@@ -186,11 +196,11 @@ export default function Layout() {
 
         <div className="p-4 border-t border-white/10">
           <button
-            onClick={handleLogout}
+            onClick={isGuest ? () => navigate('/login') : handleLogout}
             className="w-full flex items-center gap-3 px-4 py-3 text-red-400 hover:bg-red-500/10 rounded-xl transition"
           >
             <LogOut size={20} />
-            <span className="text-sm font-bold">Log Out</span>
+            <span className="text-sm font-bold">{isGuest ? 'Log In' : 'Log Out'}</span>
           </button>
         </div>
       </aside>
@@ -237,7 +247,11 @@ export default function Layout() {
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.5 }}
                     transition={{ type: 'spring', stiffness: 420, damping: 26, delay: i * 0.035 }}
-                    onClick={() => { navigate(item.path); setMenuOpen(false); }}
+                    onClick={() => {
+                      if (['/nexon-ai', '/profile'].includes(item.path)) guardAuthNavigation(item.path);
+                      else navigate(item.path);
+                      setMenuOpen(false);
+                    }}
                     className="relative w-14 h-14 rounded-2xl flex flex-col items-center justify-center shadow-lg transition-transform active:scale-95"
                     style={{
                       background: active
@@ -272,7 +286,11 @@ export default function Layout() {
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.5 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 26, delay: navItems.length * 0.035 }}
-                onClick={() => { setMenuOpen(false); setFeedbackOpen(true); }}
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (isGuest) navigate('/login', { state: { from: '/feedback' } });
+                  else setFeedbackOpen(true);
+                }}
                 className="relative w-14 h-14 rounded-2xl flex flex-col items-center justify-center shadow-lg active:scale-95"
                 style={{
                   background: 'rgba(255,255,255,0.98)',

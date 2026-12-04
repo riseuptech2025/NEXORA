@@ -39,8 +39,18 @@ export default function PostCard({
   highlightCommentId,
   highlightReplyId,
   onMediaClick,
+  readOnly = false,
 }) {
   const navigate = useNavigate();
+
+  const requireLogin = () => {
+    if (!readOnly) return false;
+    navigate('/login', {
+      replace: false,
+      state: { from: window.location.pathname },
+    });
+    return true;
+  };
 
   const [likes, setLikes]       = useState(post.likes || []);
   const [saves, setSaves]       = useState(post.saves || []);
@@ -99,6 +109,7 @@ export default function PostCard({
 
   // ---------------- LIKE ----------------
   const handleLike = async () => {
+    if (requireLogin()) return;
     if (loadingLike) return;
     setLoadingLike(true);
     const prev = likes;
@@ -127,6 +138,7 @@ export default function PostCard({
 
   // ---------------- SAVE ----------------
   const handleSave = async () => {
+    if (requireLogin()) return;
     if (loadingSave) return;
     setLoadingSave(true);
     const prev = saves;
@@ -148,6 +160,7 @@ export default function PostCard({
 
   // ---------------- COMMENT ----------------
   const handleCommentSubmit = async (e) => {
+    if (requireLogin()) return;
     e?.preventDefault?.();
     const text = commentText.trim();
     if (!text || submitting) return;
@@ -236,6 +249,7 @@ export default function PostCard({
       ? content
       : `${contentWords.slice(0, 25).join(' ')}...`;
   const openPost = () => {
+    // Reading a post remains available to guests.
     if (onMediaClick) onMediaClick();
     else navigate(`/post/${post._id}`);
   };
@@ -246,7 +260,10 @@ export default function PostCard({
       <div className="p-4 flex items-center justify-between">
         <div
           className="flex items-center gap-3 cursor-pointer min-w-0"
-          onClick={() => author?._id && navigate(`/profile/${author._id}`)}
+          onClick={() => {
+            if (readOnly) return requireLogin();
+            if (author?._id) navigate(`/profile/${author._id}`);
+          }}
         >
           <img
             src={getUserAvatar(author)}
@@ -424,14 +441,18 @@ export default function PostCard({
         </button>
 
         <button
-          onClick={() => setShowComments((v) => !v)}
+          onClick={() => {
+            setShowComments((v) => !v);
+          }}
           className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"
         >
           <MessageCircle size={16} /> Comment
         </button>
 
         <button
-          onClick={() => setShareOpen(true)}
+          onClick={() => {
+            if (!requireLogin()) setShareOpen(true);
+          }}
           className="flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-50 rounded-lg transition"
         >
           <Share2 size={16} /> Share
@@ -466,6 +487,7 @@ export default function PostCard({
                 token={token}
                 highlightCommentId={highlightCommentId}
                 highlightReplyId={highlightReplyId}
+                readOnly={readOnly}
                 onCommentsChange={(nextComments) => sync({ comments: nextComments })}
               />
             </div>
@@ -477,9 +499,9 @@ export default function PostCard({
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
                 maxLength={1000}
-                placeholder="Write a comment..."
+                placeholder={readOnly ? 'Log in to comment' : 'Write a comment...'}
                 className="flex-1 text-xs bg-gray-50 border border-gray-200 rounded-full px-3 py-2 outline-none focus:ring-2 focus:ring-[#00A3FF]"
-                disabled={submitting}
+                disabled={submitting || readOnly}
               />
               <button
                 type="submit"

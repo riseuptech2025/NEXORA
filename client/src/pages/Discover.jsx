@@ -43,7 +43,7 @@ const getUserAvatar = (userOrName, bgColor = '003B99') => {
 };
 
 export default function Discover() {
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const navigate = useNavigate();
   const token = localStorage.getItem('nexora_token');
   const commentInputRef = useRef(null);
@@ -415,6 +415,19 @@ export default function Discover() {
 
       <div className="max-w-6xl mx-auto px-4 lg:px-8 -mt-4 relative z-20">
 
+        {isGuest && (
+          <div className="mb-4 rounded-2xl bg-gradient-to-r from-[#031A4A] to-[#0055FF] px-4 py-3 text-white flex items-center justify-between gap-3 shadow-lg">
+            <p className="text-sm font-medium">Previewing Nexora as a guest. Browsing is free; log in to interact.</p>
+            <button
+              type="button"
+              onClick={() => navigate('/login', { state: { from: '/discover' } })}
+              className="shrink-0 rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#031A4A]"
+            >
+              Log In
+            </button>
+          </div>
+        )}
+
         {/* 🔹 STICKY SEARCH + TABS — pins to top while scrolling posts */}
         <div className="sticky top-0 z-40 -mx-4 lg:-mx-8 px-4 lg:px-8 pt-4 pb-3 bg-[#F4F7FE]/95 backdrop-blur-md">
           {/* SEARCH */}
@@ -454,7 +467,7 @@ export default function Discover() {
 
         {/* STORIES */}
         <motion.div initial="hidden" animate="visible" variants={staggerContainer} className="flex gap-3 overflow-x-auto hide-scrollbar mb-6 pb-2">
-          <motion.div variants={fadeInUp} onClick={() => setShowStoryModal(true)} className="flex flex-col items-center min-w-[80px] cursor-pointer">
+          <motion.div variants={fadeInUp} onClick={() => isGuest ? navigate('/login', { state: { from: '/discover' } }) : setShowStoryModal(true)} className="flex flex-col items-center min-w-[80px] cursor-pointer">
             <div className="relative w-20 h-24 rounded-2xl overflow-hidden border-2 border-white bg-[#031A4A] shadow-sm flex items-center justify-center">
               <img src={userAvatar} className="absolute inset-0 w-full h-full object-cover opacity-50" alt="Your avatar" />
               <Plus size={24} className="text-white relative z-10" />
@@ -473,7 +486,7 @@ export default function Discover() {
         </motion.div>
 
         {/* CREATE POST PROMPT */}
-        <motion.div variants={fadeInUp} initial="hidden" animate="visible" className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-6">
+        {!isGuest && <motion.div variants={fadeInUp} initial="hidden" animate="visible" className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-6">
           <div className="flex gap-3 items-start">
             <img src={userAvatar} alt="User" className="w-10 h-10 rounded-full border border-gray-200 bg-blue-50 object-cover" />
             <button type="button" onClick={() => setShowPostEditor(true)} className="flex-1 min-h-[68px] bg-[#F4F7FE] rounded-xl p-4 text-left text-sm text-gray-500 hover:ring-2 hover:ring-[#00A3FF]/40 transition">Share your ideas, insights, and professional experiences...</button>
@@ -482,7 +495,7 @@ export default function Discover() {
             <button type="button" onClick={() => setShowPostEditor(true)} className="text-blue-500 hover:bg-blue-50 p-2 rounded-full flex items-center gap-2 text-xs font-bold transition"><ImageIcon size={18} /> Photo</button>
             <button type="button" onClick={() => setShowPostEditor(true)} className="bg-[#00A3FF] text-white px-6 py-2 rounded-full text-sm font-bold flex items-center gap-2 hover:bg-blue-600 transition"><Send size={16} /> Create Post</button>
           </div>
-        </motion.div>
+        </motion.div>}
 
         {/* POST EDITOR MODAL */}
         <AnimatePresence>
@@ -570,6 +583,7 @@ export default function Discover() {
                       post={post}
                       currentUser={user}
                       token={token}
+                      readOnly={isGuest}
                       onUpdate={handlePostUpdate}
                       onDelete={handlePostDelete}
                       onMediaClick={() => openPostModal(post)}
@@ -584,7 +598,7 @@ export default function Discover() {
                           <div key={s._id} className="flex flex-col items-center min-w-[80px]">
                             <img src={getUserAvatar(s)} className="w-14 h-14 rounded-full bg-gray-100 border-2 border-white shadow-sm cursor-pointer hover:opacity-80 transition object-cover" onClick={() => navigate(`/profile/${s._id}`)} alt={s.name} />
                             <span className="text-[11px] font-bold text-gray-800 mt-1 truncate w-20 text-center">{(typeof s.name === 'string' && s.name.trim().split(/\s+/)[0]) || 'User'}</span>
-                            <button onClick={() => handleFollowSuggestion(s._id)} className="text-[10px] font-bold text-[#00A3FF] bg-blue-50 px-4 py-1 rounded-full hover:bg-blue-100 transition mt-1">Follow</button>
+                            <button onClick={() => isGuest ? navigate('/login', { state: { from: '/discover' } }) : handleFollowSuggestion(s._id)} className="text-[10px] font-bold text-[#00A3FF] bg-blue-50 px-4 py-1 rounded-full hover:bg-blue-100 transition mt-1">Follow</button>
                           </div>
                         ))}
                       </div>
@@ -645,6 +659,7 @@ export default function Discover() {
                   comments={selectedPost.comments || []}
                   currentUser={user}
                   token={token}
+                  readOnly={isGuest}
                   onCommentsChange={(nextComments) =>
                     handlePostUpdate({
                       _id: selectedPost._id,
@@ -656,17 +671,17 @@ export default function Discover() {
               <div className="border-t border-gray-100 p-3 bg-gray-50">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex gap-4">
-                    <button onClick={() => handleLike(selectedPost._id)} disabled={isLiking[selectedPost._id]} className={`flex items-center gap-1 text-sm font-bold transition disabled:opacity-50 ${selectedPost.likes?.includes(user.id) ? 'text-[#00A3FF]' : 'text-gray-600'}`}><Heart size={20} className={selectedPost.likes?.includes(user.id) ? 'fill-[#00A3FF]' : ''} /> {selectedPost.likes?.length || 0}</button>
+                    <button onClick={() => isGuest ? navigate('/login', { state: { from: '/discover' } }) : handleLike(selectedPost._id)} disabled={isLiking[selectedPost._id]} className={`flex items-center gap-1 text-sm font-bold transition disabled:opacity-50 ${selectedPost.likes?.includes(user.id) ? 'text-[#00A3FF]' : 'text-gray-600'}`}><Heart size={20} className={selectedPost.likes?.includes(user.id) ? 'fill-[#00A3FF]' : ''} /> {selectedPost.likes?.length || 0}</button>
                     <button className="flex items-center gap-1 text-sm font-bold text-gray-600"><MessageCircle size={20} /> {selectedPost.comments?.length || 0}</button>
-                    <button onClick={() => handleShare(selectedPost._id, null, true)} className="flex items-center gap-1 text-sm font-bold text-gray-600"><Share size={20} /> {selectedPost.shares || 0}</button>
+                    <button onClick={() => isGuest ? navigate('/login', { state: { from: '/discover' } }) : handleShare(selectedPost._id, null, true)} className="flex items-center gap-1 text-sm font-bold text-gray-600"><Share size={20} /> {selectedPost.shares || 0}</button>
                   </div>
-                  <button onClick={() => handleSave(selectedPost._id, null, true)} className={`transition ${selectedPost.saves?.includes(user.id) ? 'text-[#00A3FF]' : 'text-gray-400'}`}><Bookmark size={20} className={selectedPost.saves?.includes(user.id) ? 'fill-[#00A3FF]' : ''} /></button>
+                  <button onClick={() => isGuest ? navigate('/login', { state: { from: '/discover' } }) : handleSave(selectedPost._id, null, true)} className={`transition ${selectedPost.saves?.includes(user.id) ? 'text-[#00A3FF]' : 'text-gray-400'}`}><Bookmark size={20} className={selectedPost.saves?.includes(user.id) ? 'fill-[#00A3FF]' : ''} /></button>
                 </div>
                 <div className="flex gap-2">
                   <input
                     ref={commentInputRef}
                     type="text"
-                    placeholder="Add a comment..."
+                    placeholder={isGuest ? 'Log in to comment' : 'Add a comment...'}
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
                     maxLength={1000}
@@ -676,7 +691,7 @@ export default function Discover() {
                         if (!isSubmittingComment) submitComment(selectedPost._id);
                       }
                     }}
-                    disabled={isSubmittingComment}
+                    disabled={isSubmittingComment || isGuest}
                     className="flex-1 bg-white border border-gray-200 rounded-full px-4 py-2 text-sm outline-none focus:border-[#00A3FF] disabled:opacity-50"
                   />
                   <button onClick={() => submitComment(selectedPost._id)} disabled={isSubmittingComment || !commentText.trim()} className="text-[#00A3FF] font-bold px-2 disabled:opacity-50">

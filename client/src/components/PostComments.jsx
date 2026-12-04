@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Heart, Loader2, MessageCircle, Send, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 
@@ -26,7 +27,14 @@ export default function PostComments({
   onCommentsChange,
   highlightCommentId,
   highlightReplyId,
+  readOnly = false,
 }) {
+  const navigate = useNavigate();
+  const requireLogin = () => {
+    if (!readOnly) return false;
+    navigate('/login', { state: { from: window.location.pathname } });
+    return true;
+  };
   const currentUserId = getId(currentUser?._id || currentUser?.id);
   const isPostAuthor = currentUserId && currentUserId === getId(postAuthorId);
   const [replyingTo, setReplyingTo] = useState(null);
@@ -53,6 +61,7 @@ export default function PostComments({
   };
 
   const toggleLike = async (comment) => {
+    if (requireLogin()) return;
     const commentId = getId(comment);
     if (!commentId || pendingAction) return;
 
@@ -83,6 +92,7 @@ export default function PostComments({
 
   const submitReply = async (event, commentId) => {
     event.preventDefault();
+    if (requireLogin()) return;
     const text = replyText.trim();
     if (!text || text.length > 1000 || pendingAction) return;
 
@@ -105,6 +115,7 @@ export default function PostComments({
   };
 
   const removeComment = async (comment) => {
+    if (requireLogin()) return;
     const commentId = getId(comment);
     if (
       !commentId ||
@@ -129,6 +140,7 @@ export default function PostComments({
   };
 
   const removeReply = async (comment, reply) => {
+    if (requireLogin()) return;
     const commentId = getId(comment);
     const replyId = getId(reply);
     if (

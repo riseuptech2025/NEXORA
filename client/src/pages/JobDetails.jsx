@@ -14,7 +14,7 @@ const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, t
 export default function JobDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const token = localStorage.getItem('nexora_token');
 
   const [data, setData] = useState(null);
@@ -47,10 +47,11 @@ export default function JobDetails() {
         setLoading(false);
       }
     };
-    if (token) fetchJob();
+    fetchJob();
   }, [id, token, user?.id]);
 
   const handleLike = async () => {
+    if (isGuest) return navigate('/login', { state: { from: `/job/${id}` } });
     try {
       const res = await api.toggleJobLike(id, token);
       setIsLiked(res.isLiked);
@@ -59,6 +60,7 @@ export default function JobDetails() {
   };
 
   const handleSave = async () => {
+    if (isGuest) return navigate('/login', { state: { from: `/job/${id}` } });
     try {
       const res = await api.toggleJobSave(id, token);
       setIsSaved(res.isSaved);
@@ -66,6 +68,7 @@ export default function JobDetails() {
   };
 
   const handleShare = async () => {
+    if (isGuest) return navigate('/login', { state: { from: `/job/${id}` } });
     try {
       const res = await api.shareJob(id, token);
       setSharesCount(res.sharesCount);
@@ -76,6 +79,7 @@ export default function JobDetails() {
 
   const handleCommentSubmit = async (e) => {
     e.preventDefault();
+    if (isGuest) return navigate('/login', { state: { from: `/job/${id}` } });
     if (!commentText.trim()) return;
     setIsSubmittingComment(true);
     try {
@@ -126,10 +130,10 @@ export default function JobDetails() {
             </div>
 
             <button 
-  onClick={() => navigate(`/job/${job._id}/apply`)}
+  onClick={() => navigate(isGuest ? '/login' : `/job/${job._id}/apply`, isGuest ? { state: { from: `/job/${job._id}` } } : undefined)}
   className="w-full md:w-auto bg-gradient-to-r from-[#00A3FF] to-[#0055FF] text-white font-bold py-3 px-10 rounded-xl shadow-lg hover:opacity-90 transition transform hover:scale-105"
 >
-  Apply for this position
+  {isGuest ? 'Log in to Apply' : 'Apply for this position'}
 </button>
           </div>
         </motion.div>
@@ -219,10 +223,11 @@ export default function JobDetails() {
                 <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.name}`} className="w-10 h-10 rounded-full bg-blue-50" />
                 <input 
                   type="text" 
-                  placeholder="Ask a question or leave a comment..." 
+                  placeholder={isGuest ? 'Log in to comment' : 'Ask a question or leave a comment...'} 
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
                   className="flex-1 bg-gray-50 border border-gray-200 rounded-full px-4 text-sm outline-none focus:border-[#00A3FF] transition"
+                  disabled={isGuest}
                 />
                 <button type="submit" disabled={isSubmittingComment || !commentText.trim()} className="bg-[#00A3FF] text-white px-4 py-2 rounded-full font-bold text-sm disabled:opacity-50 hover:bg-blue-600 transition flex items-center gap-1">
                   <Send size={14} /> Post

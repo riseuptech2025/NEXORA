@@ -23,7 +23,7 @@ import JobDetails from './pages/JobDetails';
 import Work from './pages/Work';
 import ApplyJob from './pages/ApplyJob';
 import Business from './pages/Business';
-import RoshyAI from './pages/RoshyAI';
+import NexonAI from './pages/NexonAI';
 import ChatDetail from './pages/ChatDetail';
 import Notifications from './pages/Notifications';
 import Premium from './pages/Premium';
@@ -36,6 +36,20 @@ function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
 
+      {/* Public guest-preview routes */}
+      <Route
+        element={
+          <Layout />
+        }
+      >
+        <Route path="/home" element={<Home />} />
+        <Route path="/discover" element={<Discover />} />
+        <Route path="/work" element={<Work />} />
+      </Route>
+
+      <Route path="/job/:id" element={<JobDetails />} />
+
+      {/* Auth-only routes */}
       <Route
         element={
           <ProtectedRoute>
@@ -43,14 +57,11 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       >
-        <Route path="/home" element={<Home />} />
-        <Route path="/discover" element={<Discover />} />
         <Route path="/post/:id" element={<PostDetails />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/business" element={<Business />} />
         <Route path="/settings" element={<Settings />} />
-        <Route path="/work" element={<Work />} />
         <Route path="/network" element={<Network />} />
         <Route path="/premium" element={<Premium />} />
         <Route path="/profile/:id" element={<ProfileView />} />
@@ -60,10 +71,8 @@ function AppRoutes() {
         <Route path="/messages/:userId" element={<ChatDetail />} />
         <Route path="/messages" element={<Messages />} />
         <Route path="/submit-feedback" element={<SubmitFeedback />} />
-        <Route path="/roshy-ai" element={<RoshyAI />} />
+        <Route path="/nexon-ai" element={<NexonAI />} />
       </Route>
-
-      <Route path="/job/:id" element={<JobDetails />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

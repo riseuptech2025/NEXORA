@@ -37,9 +37,9 @@ function useIsDesktop() {
 }
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, token: authToken, isGuest } = useAuth();
   const navigate = useNavigate();
-  const token = localStorage.getItem('nexora_token');
+  const token = authToken;
   const userId = user?.id || user?._id;
   const firstName = user?.name?.split(' ')[0] || 'there';
   const isDesktop = useIsDesktop();
@@ -54,20 +54,15 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!token) {
-      setLoading(false);
-      return;
-    }
-
     const load = async () => {
       setLoading(true);
 
       const results = await Promise.allSettled([
         api.getAllJobs(token),
         api.getPosts(token, 'foryou'),
-        api.getMyApplications(token),
-        api.getNotifications(token),
-        userId ? api.getUserById(userId, token) : Promise.resolve(null),
+        token ? api.getMyApplications(token) : Promise.resolve([]),
+        token ? api.getNotifications(token) : Promise.resolve([]),
+        token && userId ? api.getUserById(userId, token) : Promise.resolve(null),
       ]);
 
       const [jobsRes, postsRes, appsRes, notifRes, profileRes] = results;
@@ -130,7 +125,7 @@ export default function Home() {
   const mobileTiles = [
     { icon: Briefcase, title: 'Jobs & Work', sub: 'Find opportunities', color: 'text-[#0055FF]', bg: 'bg-[#E6F0FF]', onClick: () => navigate('/work') },
     { icon: Building2, title: 'Business', sub: 'Manage your company', color: 'text-[#0055FF]', bg: 'bg-[#E6F0FF]', onClick: () => navigate('/business') },
-    { icon: Bot, title: 'Nexon AI', sub: 'Ask anything', color: 'text-[#0055FF]', bg: 'bg-[#E6F0FF]', onClick: () => navigate('/roshy-ai') },
+    { icon: Bot, title: 'Nexon AI', sub: 'Ask anything', color: 'text-[#0055FF]', bg: 'bg-[#E6F0FF]', onClick: () => navigate('/nexon-ai') },
     { icon: Wallet, title: 'Riseup-Pay', sub: 'Coins & rewards', color: 'text-[#0055FF]', bg: 'bg-[#E6F0FF]', onClick: () => navigate('/wallet') },
   ];
 
@@ -198,6 +193,15 @@ export default function Home() {
       </div>
 
       <motion.div initial="hidden" animate="visible" variants={staggerContainer} className="space-y-6 lg:space-y-8">
+
+        {isGuest && (
+          <motion.div variants={fadeInUp} className="rounded-2xl bg-gradient-to-r from-[#031A4A] to-[#0055FF] px-4 py-3 text-white flex items-center justify-between gap-3 shadow-lg">
+            <p className="text-sm font-medium">You are previewing Nexora as a guest.</p>
+            <button type="button" onClick={() => navigate('/login', { state: { from: '/home' } })} className="shrink-0 rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#031A4A]">
+              Log In
+            </button>
+          </motion.div>
+        )}
 
         {loadError && (
           <motion.p variants={fadeInUp} role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
@@ -349,7 +353,7 @@ export default function Home() {
                 Need help writing a resume, preparing for interviews, or exploring ideas?
               </p>
               <button
-                onClick={() => navigate('/roshy-ai')}
+                onClick={() => navigate('/nexon-ai')}
                 className="w-full bg-white text-[#031A4A] font-bold text-xs py-2 rounded-lg hover:bg-gray-100 transition"
               >
                 Open Nexon AI
@@ -588,7 +592,7 @@ export default function Home() {
               Need help writing a resume, preparing for interviews, or exploring ideas? Ask Nexon AI anything.
             </p>
             <button
-              onClick={() => navigate('/roshy-ai')}
+              onClick={() => navigate('/nexon-ai')}
               className="w-full bg-white text-[#031A4A] font-bold text-sm py-2.5 rounded-xl hover:bg-gray-100 transition flex justify-center items-center gap-2"
             >
               <Sparkles size={16} /> Open Nexon AI

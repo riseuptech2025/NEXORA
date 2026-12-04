@@ -4,7 +4,7 @@ import { Bot, ExternalLink, Loader2 } from 'lucide-react';
 
 const RISE_AI_URL = import.meta.env.VITE_RISE_AI_URL;
 
-export default function RoshyAI() {
+export default function NexonAI() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const iframeRef = useRef(null);

@@ -10,6 +10,7 @@ const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transi
 
 export default function Work() {
   const navigate = useNavigate();
+  const { isGuest } = useAuth();
   const token = localStorage.getItem('nexora_token');
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -67,6 +68,14 @@ export default function Work() {
       </div>
 
       <div className="max-w-6xl mx-auto px-4 lg:px-8 -mt-4 relative z-20">
+        {isGuest && (
+          <div className="mb-4 rounded-2xl bg-gradient-to-r from-[#031A4A] to-[#0055FF] px-4 py-3 text-white flex items-center justify-between gap-3 shadow-lg">
+            <p className="text-sm font-medium">Browsing jobs in preview mode.</p>
+            <button type="button" onClick={() => navigate('/login', { state: { from: '/work' } })} className="shrink-0 rounded-lg bg-white px-3 py-2 text-xs font-bold text-[#031A4A]">
+              Log In
+            </button>
+          </div>
+        )}
         
         {/* TABS */}
         <div className="bg-white rounded-full p-1.5 flex justify-between items-center shadow-sm border border-gray-100 mb-6 max-w-md">
@@ -141,8 +150,8 @@ export default function Work() {
                     <div className="font-bold text-sm text-gray-900">
                       {job.type === 'Job' ? (job.salary || 'Negotiable') : (job.stipend || 'Unpaid')}
                     </div>
-                    <button onClick={() => alert('Job application details page coming soon!')} className="bg-[#00A3FF] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-blue-600 transition flex items-center gap-1">
-                      Apply Now <ChevronRight size={14} />
+                    <button onClick={(event) => { event.stopPropagation(); navigate(isGuest ? '/login' : `/job/${job._id}/apply`, isGuest ? { state: { from: `/job/${job._id}` } } : undefined); }} className="bg-[#00A3FF] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-blue-600 transition flex items-center gap-1">
+                      {isGuest ? 'Log in to Apply' : 'Apply Now'} <ChevronRight size={14} />
                     </button>
                   </div>
                 </div>

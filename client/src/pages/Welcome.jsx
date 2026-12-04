@@ -11,14 +11,14 @@ function Welcome() {
   useEffect(() => {
     if (loading) return; // wait for auth check to finish
     const timer = setTimeout(() => {
-      navigate(user ? '/home' : '/login', { replace: true });
+      navigate('/home', { replace: true });
     }, 3000);
     return () => clearTimeout(timer);
   }, [loading, user, navigate]);
 
   // ---- Button handlers ----
   const handleGetStarted = () => {
-    navigate(user ? '/home' : '/login');
+    navigate('/home');
   };
 
   const handleExplore = () => {

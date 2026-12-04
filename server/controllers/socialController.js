@@ -113,13 +113,29 @@ exports.toggleFollow = async (req, res) => {
 exports.getUserProfile = async (req, res) => {
   try {
     const targetUserId = req.params.id;
-    const currentUserId = String(req.userId);
+    const currentUserId = req.userId ? String(req.userId) : null;
 
     const targetUser = await User.findById(targetUserId)
       .select('-password -notifications')
       .populate('followers', 'name occupation profileImageUrl')
       .populate('following', 'name occupation profileImageUrl');
     if (!targetUser) return res.status(404).json({ error: 'User not found' });
+
+    if (!currentUserId) {
+      const posts = await Post.find({ author: targetUserId, visibility: 'public' })
+        .populate('author', 'name occupation profileImageUrl')
+        .populate('comments.user', 'name profileImageUrl')
+        .populate('comments.replies.user', 'name profileImageUrl')
+        .sort({ createdAt: -1 });
+
+      return res.status(200).json({
+        user: targetUser,
+        isFollowing: false,
+        relationship: 'None',
+        mutualFriends: [],
+        posts,
+      });
+    }
 
     const currentUser = await User.findById(currentUserId).select('following');
     if (!currentUser) return res.status(404).json({ error: 'Viewer not found' });
@@ -262,6 +278,7 @@ exports.getPosts = async (req, res) => {
     const userId = req.userId;
 
     if (tab === 'following') {
+      if (!userId) return res.status(200).json([]);
       const currentUser = await User.findById(userId).select('following');
       if (!currentUser) return res.status(404).json({ error: 'User not found' });
 
