@@ -20,6 +20,10 @@ export default function ChatDetail() {
   const [sending, setSending] = useState(false);
   const bottomRef = useRef(null);
 
+  // Resolve current user's id robustly across possible field names
+  const currentUserId =
+    currentUser?._id || currentUser?.id || currentUser?.userId || null;
+
   useEffect(() => {
     let cancelled = false;
     api.getMessages(userId, token)
@@ -58,18 +62,35 @@ export default function ChatDetail() {
         return;
       }
 
+      // Normalize sender: if backend didn't populate it, infer from
+      // whether it matches the other user or the current user.
+      let senderId = message.sender?._id || message.sender;
+      if (!senderId) {
+        // If the message is ours, fall back to current user; otherwise other
+        const looksMine =
+          currentUserId && message.senderId
+            ? String(message.senderId) === String(currentUserId)
+            : false;
+        senderId = looksMine ? currentUserId : other?._id;
+      }
+
+      const normalized = {
+        ...message,
+        sender: message.sender ?? senderId,
+      };
+
       setMessages((currentMessages) =>
         currentMessages.some(
-          (existing) => String(existing._id) === String(message._id)
+          (existing) => String(existing._id) === String(normalized._id)
         )
           ? currentMessages
-          : [...currentMessages, message]
+          : [...currentMessages, normalized]
       );
     };
 
     socket.on('message:new', onNewMessage);
     return () => socket.off('message:new', onNewMessage);
-  }, [socket, conversationId]);
+  }, [socket, conversationId, currentUserId, other]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -82,13 +103,31 @@ export default function ChatDetail() {
     setSending(true);
     try {
       const msg = await api.sendMessage(userId, t, token);
-      setMessages((prev) => [...prev, msg]);
+      // Ensure the sent message is attributed to the current user so it
+      // renders on the right even if the API response omits `sender`.
+      const normalized = {
+        ...msg,
+        sender: msg.sender ?? currentUser ?? currentUserId,
+      };
+      setMessages((prev) => {
+        // Avoid duplicates in case socket also delivered it
+        if (prev.some((m) => String(m._id) === String(normalized._id))) {
+          return prev;
+        }
+        return [...prev, normalized];
+      });
       setText('');
     } catch (e) {
       alert(e.message || 'Failed to send');
     } finally {
       setSending(false);
     }
+  };
+
+  const isMineMessage = (m) => {
+    const senderId = m.sender?._id || m.sender;
+    if (!currentUserId || !senderId) return false;
+    return String(senderId) === String(currentUserId);
   };
 
   return (
@@ -136,8 +175,7 @@ export default function ChatDetail() {
           </div>
         ) : (
           messages.map((m) => {
-            const senderId = m.sender?._id || m.sender;
-            const isMine = String(senderId) === String(currentUser?._id);
+            const isMine = isMineMessage(m);
             return (
               <div
                 key={m._id}
