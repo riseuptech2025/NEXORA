@@ -31,7 +31,7 @@ const NexonAI       = lazy(() => import('./pages/NexonAI'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Premium       = lazy(() => import('./pages/Premium'));
 const PostDetails   = lazy(() => import('./pages/PostDetails'));
-
+const Terms = lazy(() => import('./pages/Terms'));
 function PageLoader() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-white">
@@ -76,6 +76,8 @@ function AppRoutes() {
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/terms/:slug" element={<Terms />} />
       </Routes>
     </Suspense>
   );

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 
 import TermsAndConditions from '../components/TermsAndConditions';
+import PrivacyPolicy from '../components/PrivacyPolicy';
 
 // ================= ANIMATIONS =================
 
@@ -117,7 +118,7 @@ export default function Signup() {
   const [showPassword, setShowPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
-
+  const [showPrivacy, setShowPrivacy] = useState(false);
   // ================= FORM DATA =================
 
   const [formData, setFormData] = useState({
@@ -643,7 +644,14 @@ export default function Signup() {
                             Terms &amp; Conditions
                           </button>
 
-                          {' '}and Privacy Policy.
+                          {' '}and {' '}
+                          <button
+  type="button"
+  onClick={() => setShowPrivacy(true)}
+  className="text-[#00A3FF] font-semibold hover:underline"
+>
+  Privacy Policy
+</button>
 
                         </span>
 
@@ -1104,6 +1112,15 @@ export default function Signup() {
         onClose={() => setShowTerms(false)}
         onAccept={() => setAcceptedTerms(true)}
       />
+
+      {/* PRIVACY POLICY MODAL */}
+<PrivacyPolicy
+  isOpen={showPrivacy}
+  onClose={() => setShowPrivacy(false)}
+  onAccept={() => setAcceptedTerms(true)}
+/>
+
+
 
     </div>
   );

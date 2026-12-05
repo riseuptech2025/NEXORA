@@ -1,504 +1,732 @@
+import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ShieldCheck } from 'lucide-react';
+import { X, FileText, CheckCircle2 } from 'lucide-react';
 
-const fadeInUp = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.3 } },
-};
+// ================= POLICY SECTIONS =================
 
-// ---------- Section component for consistent styling ----------
-function Section({ title, children }) {
-  return (
-    <div className="space-y-2">
-      <h3 className="text-[#00A3FF] font-bold text-sm uppercase tracking-wider border-l-2 border-[#00A3FF] pl-3">
-        {title}
-      </h3>
-      <div className="text-sm text-gray-300 leading-relaxed space-y-2 pl-3">
-        {children}
-      </div>
-    </div>
-  );
-}
+const sections = [
+  {
+    id: 'intro',
+    title: '1. Introduction',
+    content: [
+      'Welcome to Nexora.',
+      'Nexora is a digital ecosystem owned and operated by Riseup-Tech Software Company , Nepal. Nexora is designed to connect individuals, students, job seekers, companies, and event organizers through a unified digital platform.',
+      'The platform provides features and services that may include: social networking and content sharing, user profiles and social interactions, educational and informational content, job and internship opportunities, company profiles and recruitment services, events creation and management, and Nexon AI for general information and educational assistance.',
+      'These Terms & Conditions ("Terms") govern your access to and use of Nexora, including its website, mobile applications, and associated services. By registering, accessing, or using Nexora, you agree to comply with these Terms and the applicable policies published by Riseup-Tech Software Company ',
+      'If you do not agree with these Terms, you must not create an account or continue using the platform.',
+    ],
+  },
+  {
+    id: 'definitions',
+    title: '2. Definitions',
+    content: [
+      'For the purposes of these Terms:',
+    ],
+    definitions: [
+      { term: 'Nexora / Platform', def: 'The digital platform and associated services operated by Riseup-Tech Software Company ' },
+      { term: 'Company', def: 'Riseup-Tech Software Company , the operator of Nexora.' },
+      { term: 'User', def: 'Any individual who accesses or uses Nexora.' },
+      { term: 'Account', def: 'A registered user account created to access Nexora.' },
+      { term: 'Content', def: 'Any text, photograph, comment, post, or other material submitted or published through the platform.' },
+      { term: 'Company Account', def: "An account representing a company or organization using Nexora's business and recruitment-related features." },
+      { term: 'Event Organizer', def: 'An individual, institution, company, or organization authorized to create or manage events through Nexora.' },
+      { term: 'Employer', def: 'A company or organization publishing job or internship opportunities.' },
+      { term: 'Policies', def: 'Additional policies, guidelines, and notices published by Nexora, including its Privacy Policy.' },
+    ],
+  },
+  {
+    id: 'eligibility',
+    title: '3. Eligibility and Age Requirements',
+    list: [
+      '3.1. Nexora permits individuals aged 12 years and above to register, subject to applicable laws and age-related requirements.',
+      '3.2. Users aged 12 to 17 are considered minor users.',
+      '3.3. Users aged 18 years and above are considered adult users.',
+      '3.4. Users must provide their correct date of birth during registration.',
+      '3.5. Users must not misrepresent their age to bypass platform restrictions or eligibility requirements.',
+      '3.6. Where parental or legal guardian consent or authorization is required by applicable law, the required consent or authorization must be obtained.',
+      '3.7. Registration or acceptance of these Terms does not replace legally required parental or guardian consent.',
+      '3.8. Certain features may have additional age, verification, or eligibility requirements.',
+      '3.9. Nexora may restrict access to specific features where necessary to comply with applicable laws, platform safety requirements, or eligibility conditions.',
+    ],
+  },
+  {
+    id: 'registration',
+    title: '4. Account Registration and Accuracy',
+    list: [
+      '4.1. Users must provide accurate, complete, and current information during registration.',
+      '4.2. Account information may include the user\'s name, email address, date of birth, profile information, and other details required by the registration process.',
+      '4.3. Users are responsible for keeping their account information accurate and updating it when necessary.',
+    ],
+    content: [
+      '4.4. Users must not: register using another person\'s identity without authorization; create fake or misleading personal profiles; impersonate individuals, companies, institutions, or organizations; use fraudulent or intentionally inaccurate registration information; create accounts for unlawful or abusive purposes; use multiple accounts to manipulate platform activities or evade restrictions.',
+      '4.5. Nexora may require additional verification where reasonably necessary to establish account authenticity, protect users, or maintain platform security.',
+      '4.6. Company accounts and event organizer accounts may be subject to additional verification.',
+      '4.7. Nexora reserves the right to restrict or reject accounts containing false, misleading, fraudulent, or unauthorized information.',
+    ],
+  },
+  {
+    id: 'security',
+    title: '5. Account Security and Responsibilities',
+    list: [
+      '5.1. Users are responsible for maintaining the confidentiality of their login credentials.',
+      '5.2. Users must not share, sell, rent, or transfer their accounts without written authorization from the Company.',
+      '5.3. Users are responsible for activities conducted through their accounts, subject to applicable law and circumstances involving unauthorized access.',
+      '5.4. Users should immediately notify Nexora if they become aware of unauthorized access, suspicious activity, or account compromise.',
+      '5.5. Users must not attempt to access another person\'s account without authorization.',
+      '5.6. The Company may implement reasonable security measures to protect accounts and platform operations.',
+      '5.7. Users must cooperate with reasonable security and verification requirements.',
+    ],
+  },
+  {
+    id: 'acceptable',
+    title: '6. Acceptable Use and Prohibited Activities',
+    content: [
+      'Users must use Nexora lawfully, responsibly, and respectfully. The following activities are prohibited:',
+    ],
+    subsections: [
+      {
+        title: '6.1 Harassment and Abuse',
+        content: 'Harassing, threatening, bullying, stalking, or intimidating other users; publishing abusive or threatening material; engaging in targeted harassment or repeated unwanted conduct.',
+      },
+      {
+        title: '6.2 Harmful and Illegal Content',
+        content: 'Publishing content that promotes violence, exploitation, or unlawful activities; sharing child sexual abuse material or content involving the exploitation of minors; promoting human trafficking or other serious criminal activities; publishing prohibited or unlawful material.',
+      },
+      {
+        title: '6.3 Fraud and Deception',
+        content: 'Impersonating another person or organization; publishing fraudulent job or internship opportunities; misleading users through fake information or deceptive claims; conducting scams, phishing, or other fraudulent activities.',
+      },
+      {
+        title: '6.4 Platform Abuse',
+        content: 'Using bots or unauthorized automation to manipulate platform activities; creating fake accounts to manipulate followers, reactions, or engagement; attempting unauthorized access to Nexora systems or accounts; uploading malware, viruses, or harmful code; scraping or collecting user information without authorization; interfering with platform security, availability, or normal operations.',
+      },
+      {
+        title: '6.5 Spam and Unauthorized Promotion',
+        content: 'Distributing spam or misleading promotional content; publishing repetitive or irrelevant material intended to manipulate engagement; using Nexora to distribute malicious links or deceptive advertisements.',
+      },
+    ],
+    footer: '6.6. Users must not encourage or assist others in violating these Terms.',
+  },
+  {
+    id: 'social',
+    title: '7. Social Networking and User-Generated Content',
+    list: [
+      '7.1. Nexora allows users to create and interact with social and informational content through its available social features.',
+      '7.2. Depending on the available functionality, users may publish posts, photographs, and other supported content.',
+      '7.3. Users may interact with content through features such as likes, comments, sharing, following, and blocking.',
+      '7.4. Users retain ownership of content they legally own and publish through Nexora.',
+      '7.5. By submitting content, users grant Riseup-Tech Software Company  a non-exclusive, worldwide, royalty-free license to host, store, reproduce, display, and technically process that content only as reasonably necessary to operate, maintain, secure, and improve Nexora.',
+      '7.6. This license does not transfer ownership of user-generated content to the Company.',
+    ],
+    content: [
+      '7.7. Users confirm that they own the content or have the necessary permission to publish it; their content does not violate another person\'s intellectual property rights; their content does not unlawfully disclose another person\'s private information; and their content complies with these Terms and applicable laws.',
+      '7.8. Users must not upload copyrighted photographs, documents, educational materials, or other protected content without appropriate authorization.',
+      '7.9. Publicly shared content may be viewed, copied, or shared by other users.',
+      '7.10. The Company may restrict or remove content that violates these Terms, applicable law, or user safety requirements.',
+      '7.11. Nexora does not guarantee the accuracy, authenticity, reliability, or quality of all user-generated content.',
+    ],
+  },
+  {
+    id: 'interactions',
+    title: '8. Following, Blocking, and User Interactions',
+    list: [
+      '8.1. Nexora provides social interaction features that allow users to follow, unfollow, block, and unblock other accounts.',
+      '8.2. Users must not misuse these features to harass, intimidate, threaten, or manipulate other users.',
+      '8.3. Users should respect other individuals\' privacy and personal boundaries.',
+      '8.4. Blocking another account does not necessarily remove previously published public content or information that the other user has already accessed.',
+      '8.5. Nexora may take appropriate action against users who abuse social interaction features or repeatedly violate platform rules.',
+    ],
+  },
+  {
+    id: 'jobs',
+    title: '9. Nexora Work: Jobs and Internships',
+    list: [
+      '9.1. Nexora provides job and internship-related features to connect job seekers, students, companies, and organizations.',
+      '9.2. Users may discover available opportunities and submit applications through the platform\'s supported application functionality.',
+      '9.3. Users are responsible for providing accurate information in their applications.',
+    ],
+    content: [
+      '9.4. Applicants must not: submit false educational or professional qualifications; provide fraudulent resumes or supporting documents; misrepresent their experience or identity; submit applications using another person\'s information without authorization.',
+      '9.5. Employers are responsible for ensuring that their job and internship listings contain accurate and lawful information.',
+      '9.6. Employers must not publish fraudulent opportunities, misleading recruitment conditions, or unlawful discriminatory requirements.',
+      '9.7. Application information may be made available to the relevant employer or organization for recruitment purposes, in accordance with the Privacy Policy.',
+      '9.8. Nexora provides a platform for discovering and applying for opportunities. It does not guarantee employment, internship placement, selection, salary, or professional success.',
+      '9.9. Users should independently verify the authenticity of employers, recruitment offers, and related communications.',
+      '9.10. Any agreement between an applicant and an employer is subject to their respective arrangements and applicable laws.',
+    ],
+  },
+  {
+    id: 'company',
+    title: '10. Company Accounts and Recruitment Services',
+    list: [
+      '10.1. Nexora may allow eligible companies and organizations to create accounts and access recruitment-related features.',
+      '10.2. Companies must provide accurate organizational and contact information.',
+      '10.3. Companies are responsible for the accuracy and legality of their published profiles, job listings, and internship opportunities.',
+      '10.4. Companies must have the necessary authority to represent the organization they register.',
+      '10.5. The Company may request supporting documents or additional verification before granting access to restricted company features.',
+      '10.6. Company accounts must not be used for impersonation, recruitment fraud, misleading advertisements, or unlawful activities.',
+      '10.7. Nexora may suspend or restrict company accounts that violate these Terms or create risks for users.',
+      '10.8. Nexora does not guarantee the legitimacy or performance of every independently registered company beyond the verification actually performed.',
+    ],
+  },
+  {
+    id: 'events',
+    title: '11. Events Management',
+    list: [
+      '11.1. Nexora provides event-related functionality that allows eligible individuals, institutions, companies, and organizations to create and manage events.',
+      '11.2. Events may include hackathons, seminars, exhibitions, educational activities, and similar programs.',
+    ],
+    content: [
+      '11.3. Event organizers are responsible for providing accurate event information, including: event name and description; event dates and relevant schedules; organizer details; participation requirements; registration information; and other relevant event conditions.',
+      '11.4. Organizers must ensure that they have the necessary authority to create and manage the events they publish.',
+      '11.5. Additional verification may be required before an account receives event organizer permissions.',
+      '11.6. Organizers are responsible for the accuracy and legality of their event information and for fulfilling their stated responsibilities toward participants.',
+      '11.7. Participants must provide accurate information when registering for events.',
+      '11.8. Where event registration is supported, participant information may be shared with the relevant event organizer for event management purposes in accordance with the Privacy Policy.',
+      '11.9. Nexora acts as a digital platform supporting event discovery, creation, and management. It does not automatically become the physical organizer, sponsor, or guarantor of every event published through the platform.',
+      '11.10. Nexora does not guarantee that an independently organized event will take place as advertised.',
+      '11.11. Organizers are responsible for communicating event cancellations, schedule changes, eligibility requirements, and other material updates to participants.',
+      '11.12. Users must not publish fake events, misleading registration information, or fraudulent event announcements.',
+    ],
+  },
+  {
+    id: 'nexon',
+    title: '12. Nexon AI',
+    list: [
+      '12.1. Nexon AI is an AI-powered feature available within Nexora to assist users with general information searches, educational topics, and explanations of basic questions.',
+      '12.2. Users may submit questions, prompts, and related information to receive AI-generated responses.',
+      '12.3. Nexon AI is provided for informational and educational assistance.',
+      '12.4. AI-generated responses may contain inaccuracies, incomplete information, or outdated material.',
+      '12.5. Users should independently verify important information before relying on it.',
+      '12.6. Nexon AI must not be treated as a replacement for qualified professional advice, including medical, legal, financial, or other specialized advice.',
+      '12.7. Users should not rely exclusively on AI-generated information when making important personal, academic, professional, or technical decisions.',
+      '12.8. Users must not intentionally use Nexon AI to generate unlawful, harmful, abusive, or prohibited content.',
+      '12.9. Users should not submit passwords, confidential records, identity documents, or unnecessary sensitive personal information through Nexon AI.',
+      '12.10. AI requests and responses may be processed through the technical service providers used to operate Nexon AI, as described in the Privacy Policy and applicable disclosures.',
+      '12.11. The Company may modify or restrict Nexon AI functionality where necessary for security, operational, or legal reasons.',
+    ],
+  },
+  {
+    id: 'ip',
+    title: '13. Intellectual Property Rights',
+    list: [
+      '13.1. Nexora\'s name, logo, branding, software, interface, design, source code, graphics, and other platform materials are owned by or licensed to Riseup-Tech Software Company , unless otherwise stated.',
+      '13.2. Users must not copy, reproduce, distribute, modify, reverse engineer, sell, or commercially exploit the Company\'s intellectual property without prior written authorization, except where permitted by applicable law.',
+      '13.3. Users must not use Nexora\'s or Riseup-Tech\'s name, logo, or branding in a manner that falsely suggests an official partnership, endorsement, or representation.',
+      '13.4. Users retain ownership of their own legally protected content, subject to the limited license granted under these Terms.',
+      '13.5. Users must respect the intellectual property rights of other individuals, institutions, and organizations.',
+      '13.6. The Company may restrict or remove content where a credible intellectual property infringement complaint is received or where removal is otherwise legally required.',
+    ],
+  },
+  {
+    id: 'privacy',
+    title: '14. Privacy and Personal Information',
+    list: [
+      '14.1. Users\' personal information will be processed in accordance with the Nexora Privacy Policy.',
+      '14.2. Users should review the Privacy Policy before registering or using Nexora.',
+    ],
+    content: [
+      '14.3. The Privacy Policy explains: what personal information may be collected; how personal information may be used; when information may be shared; data retention and account deletion; user privacy rights; and security and third-party processing practices.',
+      '14.4. Users are responsible for the personal information they voluntarily publish through public profiles, posts, comments, and other available features.',
+      '14.5. The Company will handle personal information in accordance with its disclosed practices and applicable legal requirements.',
+      '14.6. Users may submit privacy-related requests through the official contact email.',
+    ],
+  },
+  {
+    id: 'thirdparty',
+    title: '15. Third-Party Services',
+    list: [
+      '15.1. Nexora may rely on external technical service providers to support its actual platform functionality.',
+      '15.2. Such services may include hosting, authentication, data storage, media processing, AI processing, and other necessary technical services.',
+      '15.3. External websites or services accessed through Nexora may operate under their own terms and privacy policies.',
+      '15.4. Users should review the applicable terms of third-party services before providing personal information or using their services.',
+      '15.5. The Company does not control every independent third-party service and cannot guarantee its availability or independent practices.',
+      '15.6. Nothing in this section excludes responsibilities that the Company has under applicable law.',
+    ],
+  },
+  {
+    id: 'availability',
+    title: '16. Platform Availability and Modifications',
+    list: [
+      '16.1. The Company will make reasonable efforts to maintain Nexora and its available features.',
+      '16.2. The platform may occasionally experience interruptions due to maintenance, updates, technical failures, network problems, security incidents, or circumstances beyond reasonable control.',
+      '16.3. The Company may update, modify, improve, restrict, suspend, or discontinue platform features for legitimate operational, technical, security, business, or legal reasons.',
+      '16.4. The Company does not guarantee uninterrupted or error-free availability of every platform feature.',
+      '16.5. Where material changes affect users\' rights or obligations, the Company will provide notice where reasonably practicable and as required by applicable law.',
+      '16.6. Users may be required to update the Nexora application to continue using supported features.',
+    ],
+  },
+  {
+    id: 'enforcement',
+    title: '17. Reporting, Moderation, and Enforcement',
+    list: [
+      '17.1. Users may report accounts, posts, comments, or other activities that appear to violate these Terms.',
+      '17.2. Users should provide accurate information when submitting a report or complaint.',
+      '17.3. The Company may review reported activities and take appropriate action based on the nature and seriousness of the violation.',
+    ],
+    content: [
+      '17.4. Enforcement measures may include: issuing warnings; removing or restricting content; limiting access to specific features; restricting account functionality; temporarily suspending accounts; permanently terminating accounts; and referring matters to competent authorities where legally required or appropriate.',
+      '17.5. Enforcement decisions may consider the severity, frequency, impact, and context of the reported conduct.',
+      '17.6. Where appropriate, users may request a review of an enforcement decision through the available support channels.',
+      '17.7. The Company may preserve relevant information where necessary for security, investigations, dispute resolution, or legal compliance.',
+    ],
+  },
+  {
+    id: 'termination',
+    title: '18. Account Suspension and Termination',
+    content: [
+      '18.1. Users may stop using Nexora and request account deletion through the available account deletion mechanism.',
+      '18.2. The Company may suspend, restrict, or terminate accounts where: these Terms are materially violated; fraudulent or abusive activities are identified; false or misleading registration information is provided; the account creates a material security risk; the account is involved in unlawful activities; or such action is required by applicable law or a competent authority.',
+      '18.3. Where reasonably possible, the Company may provide notice and an explanation before taking enforcement action, except where doing so is legally prohibited or may compromise security or an investigation.',
+      '18.4. Users may contact the Company if they believe their account has been restricted or terminated incorrectly.',
+      '18.5. Account deletion does not necessarily remove information that has already been independently received by employers or event organizers.',
+      '18.6. The handling of personal information following account deletion is governed by the Privacy Policy and applicable legal requirements.',
+    ],
+  },
+  {
+    id: 'disclaimers',
+    title: '19. Disclaimers and User Responsibilities',
+    content: [
+      '19.1. Nexora is provided as a digital platform subject to these Terms and applicable laws.',
+      '19.2. The Company does not guarantee that every user-generated post, job listing, internship opportunity, company profile, event, or AI-generated response is accurate or reliable.',
+      '19.3. Users are responsible for evaluating information and opportunities before relying on them.',
+      '19.4. Nexora does not guarantee: employment or internship placement; selection in recruitment processes; academic success or educational outcomes; the success of independently organized events; the accuracy of every user-generated or AI-generated response; or uninterrupted availability of all platform features.',
+      '19.5. Users are responsible for complying with applicable laws when using Nexora.',
+      '19.6. Nothing in these Terms excludes rights or protections that users are entitled to under applicable law.',
+    ],
+  },
+  {
+    id: 'liability',
+    title: '20. Limitation of Liability',
+    list: [
+      '20.1. The Company will take reasonable measures to maintain the security and functionality of Nexora.',
+      '20.2. To the extent permitted by applicable law, the Company will not be responsible for indirect or consequential losses arising solely from circumstances beyond its reasonable control.',
+      '20.3. The Company is not responsible for independent statements, conduct, or representations made by users, employers, companies, or event organizers, except to the extent that responsibility arises under applicable law.',
+      '20.4. Nothing in these Terms limits the Company\'s liability for its own unlawful conduct, negligence, misconduct, or obligations that cannot legally be excluded.',
+      '20.5. Nothing in this section removes mandatory consumer rights or other statutory protections available under Nepalese law.',
+    ],
+  },
+  {
+    id: 'violations',
+    title: '21. User Responsibility for Violations',
+    list: [
+      '21.1. Users are responsible for their own unlawful conduct and material violations of these Terms.',
+      '21.2. To the extent permitted by applicable law, users may be responsible for direct losses or reasonable costs arising from their fraud, infringement of third-party rights, or unlawful misuse of Nexora.',
+      '21.3. This section does not remove the Company\'s own legal responsibilities or create liability beyond what applicable law permits.',
+    ],
+  },
+  {
+    id: 'complaints',
+    title: '22. Complaints and Dispute Resolution',
+    list: [
+      '22.1. Users may submit complaints regarding account access, platform functionality, content, recruitment listings, events, or other Nexora-related matters through the Company\'s official contact channels.',
+      '22.2. Complaints should contain sufficient details to identify the relevant account, content, event, or issue.',
+      '22.3. The Company will review and respond to complaints in accordance with applicable legal requirements and its relevant procedures.',
+      '22.4. Users are encouraged to seek an appropriate resolution through the Company\'s official support channels.',
+      '22.5. Where a dispute cannot be resolved directly, users may approach the competent authorities or courts in accordance with applicable law.',
+    ],
+  },
+  {
+    id: 'governing',
+    title: '23. Governing Law and Jurisdiction',
+    list: [
+      '23.1. These Terms shall be governed by and interpreted in accordance with the laws of Nepal.',
+      '23.2. Any dispute arising from the use of Nexora shall be handled by the competent authorities or courts of Nepal, subject to applicable jurisdictional requirements and mandatory legal rights.',
+      '23.3. Nothing in these Terms prevents users from exercising their statutory rights under applicable Nepalese law.',
+    ],
+  },
+  {
+    id: 'changes',
+    title: '24. Changes to These Terms',
+    list: [
+      '24.1. Riseup-Tech Software Company  may update these Terms when necessary to reflect changes in platform functionality, operational requirements, security practices, or applicable laws.',
+      '24.2. The latest version will be published through Nexora or its official website.',
+      '24.3. Material changes may be communicated through appropriate platform notifications or other reasonable communication channels.',
+      '24.4. Where legally required, users may be asked to review and accept the revised Terms before continuing to use affected services.',
+      '24.5. The Company may maintain records of the applicable Terms version and user acceptance for compliance and operational purposes.',
+    ],
+  },
+  {
+    id: 'general',
+    title: '25. General Provisions',
+    list: [
+      '25.1. If any provision of these Terms is determined to be invalid or unenforceable, the remaining provisions will continue to apply to the extent permitted by law.',
+      '25.2. Failure to enforce any provision does not automatically waive the Company\'s right to enforce it later.',
+      '25.3. These Terms, together with the Nexora Privacy Policy and any applicable additional policies, form the agreement governing users\' access to and use of Nexora.',
+      '25.4. Where an applicable service-specific agreement conflicts with these general Terms, the service-specific agreement will govern that particular service to the extent of the conflict, subject to applicable law.',
+      '25.5. Users may not transfer their rights or obligations under these Terms without the Company\'s written authorization.',
+      '25.6. These Terms do not establish an employment, partnership, agency, or joint venture relationship between users and the Company merely because they use Nexora.',
+    ],
+  },
+  {
+    id: 'contact',
+    title: '26. Official Contact Information',
+    content: [
+      'For questions, complaints, or requests concerning these Terms & Conditions, users may contact the company.',
+    ],
+    contactBlock: true,
+  },
+  {
+    id: 'declaration',
+    title: '27. User Declaration and Acceptance',
+    content: [
+      'By selecting "I Agree" or otherwise accepting these Terms during registration, I confirm that:',
+    ],
+    numbered: [
+      'I have read and understood the Nexora Terms & Conditions.',
+      'I agree to comply with these Terms and applicable Nexora policies.',
+      'The information I provide during registration is accurate to the best of my knowledge.',
+      'I understand my responsibilities when publishing content and interacting with other users.',
+      'I understand that job and internship opportunities are provided by independent employers and organizations.',
+      'I understand that events may be created and managed by independent organizers.',
+      'I understand that Nexon AI provides informational assistance and that its responses may not always be accurate.',
+      'I understand that my personal information will be processed in accordance with the Nexora Privacy Policy.',
+      'I understand that violations of these Terms may result in content restrictions, account suspension, or account termination.',
+      'I understand that I may stop using Nexora and request account deletion, subject to applicable legal requirements.',
+    ],
+    footer:
+      'For users who are legally required to obtain parental or guardian consent, the necessary consent or authorization must be obtained separately.',
+  },
+];
+
+// ================= MAIN COMPONENT =================
 
 export default function TermsAndConditions({ isOpen, onClose, onAccept }) {
+  const scrollRef = useRef(null);
+  const [activeSection, setActiveSection] = useState('intro');
+  const [progress, setProgress] = useState(0);
+
+  // Reset on open
+  useEffect(() => {
+    if (isOpen) {
+      setProgress(0);
+      setActiveSection('intro');
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    }
+  }, [isOpen]);
+
+  // Track scroll progress + active section
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const max = el.scrollHeight - el.clientHeight;
+    const pct = max > 0 ? (el.scrollTop / max) * 100 : 0;
+    setProgress(pct);
+
+    const children = el.querySelectorAll('[data-section-id]');
+    const scrollTop = el.scrollTop + 60;
+    let current = 'intro';
+    children.forEach((child) => {
+      if (child.offsetTop <= scrollTop) {
+        current = child.getAttribute('data-section-id');
+      }
+    });
+    setActiveSection(current);
+  };
+
+  const scrollToSection = (id) => {
+    const el = scrollRef.current?.querySelector(`[data-section-id="${id}"]`);
+    if (el && scrollRef.current) {
+      scrollRef.current.scrollTo({ top: el.offsetTop - 20, behavior: 'smooth' });
+    }
+  };
+
   return (
     <AnimatePresence>
       {isOpen && (
-        <>
-          {/* Backdrop */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-sm"
+          onClick={onClose}
+        >
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[100]"
-          />
-
-          {/* Modal */}
-          <div className="fixed inset-0 z-[101] flex items-center justify-center p-3 sm:p-4 pointer-events-none">
-            <motion.div
-              variants={fadeInUp}
-              initial="hidden"
-              animate="visible"
-              exit="hidden"
-              className="relative w-full max-w-3xl max-h-[90vh] bg-[#061B50] border border-[#00A3FF]/30 rounded-2xl shadow-[0_20px_80px_rgba(0,0,0,0.6)] flex flex-col pointer-events-auto overflow-hidden"
-            >
-              {/* Header */}
-              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-white/10 bg-[#031A4A]/50">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#00A3FF]/10 flex items-center justify-center shrink-0">
-                    <ShieldCheck size={20} className="text-[#00A3FF]" />
-                  </div>
-                  <div>
-                    <h2 className="text-base sm:text-lg font-bold text-white">
-                      User Terms & Conditions
-                    </h2>
-                    <p className="text-[10px] sm:text-xs text-gray-400">
-                      Nexora by Riseup-Tech Software Company
-                    </p>
-                  </div>
+            initial={{ scale: 0.96, opacity: 0, y: 20 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.96, opacity: 0, y: 20 }}
+            transition={{ duration: 0.25, ease: 'easeOut' }}
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-4xl max-h-[90vh] bg-[#061B50] border border-[#00A3FF]/30 rounded-2xl shadow-[0_20px_80px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden"
+          >
+            {/* ===== HEADER ===== */}
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-white/10 shrink-0 bg-[#031A4A]/60">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#00A3FF]/10 border border-[#00A3FF]/30 flex items-center justify-center">
+                  <FileText size={18} className="text-[#00A3FF]" />
                 </div>
-                <button
-                  onClick={onClose}
-                  aria-label="Close"
-                  className="text-gray-400 hover:text-white transition p-1.5 rounded-lg hover:bg-white/5 shrink-0"
-                >
-                  <X size={20} />
-                </button>
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-white leading-tight">
+                    Terms & Conditions
+                  </h2>
+                  <p className="text-[10px] sm:text-xs text-gray-400">
+                    Nexora · Riseup-Tech Software Company 
+                  </p>
+                </div>
               </div>
+              <button
+                onClick={onClose}
+                aria-label="Close terms and conditions"
+                className="text-gray-400 hover:text-white transition p-2 rounded-lg hover:bg-white/5"
+              >
+                <X size={20} />
+              </button>
+            </div>
 
-              {/* Document meta */}
-              <div className="px-4 sm:px-6 pt-4 pb-2 border-b border-white/5 bg-[#0A1C4F]/30">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-gray-400">
-                  <div>
-                    <span className="block text-gray-500 uppercase tracking-wider">Document Code</span>
-                    <span className="text-white font-mono">NXR-GEN-USER-001</span>
-                  </div>
-                  <div>
-                    <span className="block text-gray-500 uppercase tracking-wider">Version</span>
-                    <span className="text-white font-mono">1.0</span>
-                  </div>
-                  <div>
-                    <span className="block text-gray-500 uppercase tracking-wider">Effective Date</span>
-                    <span className="text-white">2083-08-10</span>
-                  </div>
-                  <div>
-                    <span className="block text-gray-500 uppercase tracking-wider">Jurisdiction</span>
+            {/* ===== PROGRESS BAR ===== */}
+            <div className="h-0.5 bg-white/5 shrink-0">
+              <div
+                className="h-full bg-gradient-to-r from-blue-500 to-[#00A3FF] transition-[width] duration-150"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+
+            {/* ===== BODY ===== */}
+            <div className="flex flex-1 min-h-0">
+              {/* Sidebar TOC (desktop) */}
+              <aside className="hidden lg:block w-56 shrink-0 border-r border-white/10 bg-[#031A4A]/40 overflow-y-auto custom-scrollbar p-3">
+                <p className="text-[10px] uppercase tracking-wider text-gray-500 font-semibold px-2 mb-2">
+                  Contents
+                </p>
+                <nav className="space-y-0.5">
+                  {sections.map((s) => (
+                    <button
+                      key={s.id}
+                      onClick={() => scrollToSection(s.id)}
+                      className={`w-full text-left text-xs px-2 py-1.5 rounded-md transition ${
+                        activeSection === s.id
+                          ? 'bg-[#00A3FF]/15 text-[#00A3FF] font-semibold'
+                          : 'text-gray-400 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      {s.title}
+                    </button>
+                  ))}
+                </nav>
+              </aside>
+
+              {/* Scrollable policy body */}
+              <div
+                ref={scrollRef}
+                onScroll={handleScroll}
+                className="flex-1 overflow-y-auto custom-scrollbar px-5 sm:px-8 py-6 text-sm text-gray-300 leading-relaxed"
+              >
+                {/* Meta block */}
+                <div className="mb-6 p-4 rounded-xl bg-[#0A1C4F]/60 border border-white/10 text-xs space-y-1.5">
+                  <p>
+                    <span className="text-gray-500">Operated by: </span>
+                    <span className="text-white">Riseup-Tech Software Company </span>
+                  </p>
+                  <p>
+                    <span className="text-gray-500">Product: </span>
+                    <span className="text-white">Nexora</span>
+                  </p>
+                  <p>
+                    <span className="text-gray-500">Document Code: </span>
+                    <span className="text-white">NEX-USER-001</span>
+                  </p>
+                  <p>
+                    <span className="text-gray-500">Document Version: </span>
+                    <span className="text-white">1.0 </span>
+                  </p>
+                  <p>
+                    <span className="text-gray-500">Minimum Age: </span>
+                    <span className="text-white">12 Years</span>
+                  </p>
+                  <p>
+                    <span className="text-gray-500">Jurisdiction: </span>
                     <span className="text-white">Nepal</span>
-                  </div>
+                  </p>
+                  <p>
+                    <span className="text-gray-500">Website: </span>
+                    <a
+                      href="https://nexora.riseuptech.com.np"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#00A3FF] hover:underline"
+                    >
+                      nexora.riseuptech.com.np
+                    </a>
+                  </p>
+                  <p>
+                    <span className="text-gray-500">Contact: </span>
+                    <a
+                      href="mailto:mail@riseuptech.com.np"
+                      className="text-[#00A3FF] hover:underline"
+                    >
+                      mail@riseuptech.com.np
+                    </a>
+                  </p>
                 </div>
-              </div>
 
-              {/* Scrollable body */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 custom-scrollbar">
-
-                {/* 1. INTRODUCTION */}
-                <Section title="1. Introduction">
-                  <p>Welcome to Nexora.</p>
-                  <p>
-                    Nexora is a digital ecosystem owned and operated by Riseup-Tech Software Company
-                    ("Company", "we", "us", or "our"). Nexora provides digital services and features
-                    that may include social networking, content sharing, communication, marketplace,
-                    learning, work-related services, business tools, digital utilities, and other
-                    services introduced from time to time.
-                  </p>
-                  <p>
-                    These User Terms & Conditions ("Terms") govern your access to and use of the
-                    Nexora mobile applications, websites, platforms, products, and related services
-                    (collectively, the "Platform").
-                  </p>
-                  <p>
-                    By creating an account, accessing, or using Nexora, you acknowledge that you have
-                    read, understood, and agreed to these Terms and the applicable policies referenced
-                    herein.
-                  </p>
-                  <p className="text-white font-semibold">
-                    If you do not agree with these Terms, you must not create an account or use the
-                    Platform.
-                  </p>
-                </Section>
-
-                {/* 2. DEFINITIONS */}
-                <Section title="2. Definitions">
-                  <p>For the purpose of these Terms:</p>
-                  <ul className="space-y-2">
-                    <li><strong className="text-white">User:</strong> Any person who accesses or uses Nexora.</li>
-                    <li><strong className="text-white">Account:</strong> A registered user profile created on Nexora.</li>
-                    <li><strong className="text-white">Content:</strong> Any text, image, video, audio, comment, review, message, file, or other material submitted or shared through Nexora.</li>
-                    <li><strong className="text-white">Marketplace:</strong> The Nexora service through which eligible sellers may list products and buyers may purchase them.</li>
-                    <li><strong className="text-white">Seller:</strong> A person or legally eligible business authorized to offer products through the Marketplace.</li>
-                    <li><strong className="text-white">Buyer:</strong> A user who purchases or attempts to purchase products through the Marketplace.</li>
-                    <li><strong className="text-white">Digital Credits / Coins:</strong> Digital units or credits that may be purchased or earned and used for eligible Nexora features, subject to the applicable policy.</li>
-                    <li><strong className="text-white">Third-Party Services:</strong> External payment providers, courier companies, cloud services, authentication providers, or other independent service providers integrated with Nexora.</li>
-                    <li><strong className="text-white">Policies:</strong> Additional rules, notices, and agreements published by the Company for specific Nexora services.</li>
-                  </ul>
-                </Section>
-
-                {/* 3. ELIGIBILITY */}
-                <Section title="3. Eligibility and Age Requirements">
-                  <p><strong className="text-white">3.1.</strong> You must provide accurate information and have the legal capacity to agree to these Terms.</p>
-                  <p><strong className="text-white">3.2.</strong> Users must be at least 18 years old to independently create and operate an account where legally required.</p>
-                  <p><strong className="text-white">3.3.</strong> Users below 18 may use Nexora only where permitted by applicable law and with the verifiable consent and supervision of a parent or legal guardian.</p>
-                  <p><strong className="text-white">3.4.</strong> Certain services, including Marketplace selling, commercial transactions, paid services, and other restricted features, may have additional age, identity, business registration, or legal eligibility requirements.</p>
-                  <p><strong className="text-white">3.5.</strong> The Company may restrict or refuse access to a feature where the user does not meet its eligibility requirements.</p>
-                </Section>
-
-                {/* 4. ACCOUNT REGISTRATION */}
-                <Section title="4. Account Registration">
-                  <p><strong className="text-white">4.1.</strong> Users must provide accurate, current, and complete information during registration.</p>
-                  <p><strong className="text-white">4.2.</strong> Users may be required to provide their name, username, email address, phone number, password, date of birth, or other information necessary for account creation and verification.</p>
-                  <p><strong className="text-white">4.3.</strong> You must not:</p>
-                  <ul className="list-disc pl-5 space-y-1">
-                    <li>Create an account using another person's identity without authorization.</li>
-                    <li>Use misleading, impersonating, or fraudulent information.</li>
-                    <li>Register multiple accounts to manipulate platform features, referrals, rewards, or promotions.</li>
-                    <li>Use usernames that violate another person's rights or impersonate an individual, organization, or brand.</li>
-                    <li>Create an account for unlawful or abusive purposes.</li>
-                  </ul>
-                  <p><strong className="text-white">4.4.</strong> The Company may require email verification, phone verification, identity verification, or additional security checks.</p>
-                  <p><strong className="text-white">4.5.</strong> The Company may reject, suspend, or request correction of registration information that appears false, incomplete, suspicious, or unlawful.</p>
-                </Section>
-
-                {/* 5. ACCOUNT SECURITY */}
-                <Section title="5. Account Security and Responsibility">
-                  <p><strong className="text-white">5.1.</strong> You are responsible for maintaining the confidentiality of your password, authentication codes, and account credentials.</p>
-                  <p><strong className="text-white">5.2.</strong> You must not share, sell, rent, transfer, or commercially exploit your account without written authorization from the Company.</p>
-                  <p><strong className="text-white">5.3.</strong> You must immediately notify Nexora if you suspect unauthorized access, account compromise, or misuse.</p>
-                  <p><strong className="text-white">5.4.</strong> The Company may introduce security measures such as OTP verification, device verification, session management, or multi-factor authentication.</p>
-                  <p><strong className="text-white">5.5.</strong> The Company will not be responsible for losses caused by a user's failure to protect their credentials, except where liability arises from the Company's own legal obligations, negligence, or misconduct.</p>
-                </Section>
-
-                {/* 6. USER CONDUCT */}
-                <Section title="6. User Conduct">
-                  <p>You agree to use Nexora lawfully, responsibly, and respectfully. You must not:</p>
-                  <ul className="space-y-1.5 pl-1">
-                    <li><strong className="text-white">a.</strong> Violate any applicable law or regulation.</li>
-                    <li><strong className="text-white">b.</strong> Harass, threaten, bully, intimidate, stalk, or abuse another user.</li>
-                    <li><strong className="text-white">c.</strong> Publish hateful, discriminatory, violent, sexually exploitative, or otherwise prohibited material.</li>
-                    <li><strong className="text-white">d.</strong> Promote terrorism, violence, exploitation, human trafficking, or criminal activities.</li>
-                    <li><strong className="text-white">e.</strong> Publish false, deceptive, fraudulent, or intentionally misleading information.</li>
-                    <li><strong className="text-white">f.</strong> Impersonate another person, organization, public authority, or business.</li>
-                    <li><strong className="text-white">g.</strong> Upload malware, viruses, malicious code, or harmful files.</li>
-                    <li><strong className="text-white">h.</strong> Attempt unauthorized access to Nexora accounts, systems, databases, APIs, or infrastructure.</li>
-                    <li><strong className="text-white">i.</strong> Scrape, copy, collect, or harvest user information without authorization.</li>
-                    <li><strong className="text-white">j.</strong> Manipulate engagement, followers, reactions, reviews, ratings, referrals, or rewards through fake accounts, bots, or automated methods.</li>
-                    <li><strong className="text-white">k.</strong> Use Nexora to distribute spam, phishing links, scams, or unauthorized advertisements.</li>
-                    <li><strong className="text-white">l.</strong> Interfere with the normal operation, security, or availability of the Platform.</li>
-                    <li><strong className="text-white">m.</strong> Encourage or assist another person in violating these Terms.</li>
-                  </ul>
-                </Section>
-
-                {/* 7. USER-GENERATED CONTENT */}
-                <Section title="7. Social Networking and User-Generated Content">
-                  <p><strong className="text-white">7.1.</strong> Nexora may allow users to publish posts, stories, photos, videos, comments, reactions, reviews, and other content.</p>
-                  <p><strong className="text-white">7.2.</strong> You retain ownership of content that you lawfully own and upload to Nexora.</p>
-                  <p><strong className="text-white">7.3.</strong> By submitting content, you grant the Company a non-exclusive, worldwide, royalty-free license to host, store, reproduce, display, distribute, and technically process that content only as reasonably necessary to operate, maintain, secure, promote, and improve Nexora and its services.</p>
-                  <p><strong className="text-white">7.4.</strong> This license is subject to your privacy settings, applicable law, and any additional service-specific agreement. It does not transfer ownership of your content to the Company.</p>
-                  <p><strong className="text-white">7.5.</strong> You represent that:</p>
-                  <ul className="list-disc pl-5 space-y-1">
-                    <li>You own the content or have the necessary rights and permissions to upload it.</li>
-                    <li>Your content does not infringe intellectual property, privacy, publicity, or other legal rights.</li>
-                    <li>Your content complies with these Terms and applicable law.</li>
-                  </ul>
-                  <p><strong className="text-white">7.6.</strong> You must not publish another person's private information, images, recordings, or personal data without a lawful basis or required permission.</p>
-                  <p><strong className="text-white">7.7.</strong> Users may report content or accounts that appear to violate these Terms.</p>
-                  <p><strong className="text-white">7.8.</strong> The Company may review, restrict, remove, or disable access to content where reasonably necessary to enforce these Terms, protect users, comply with law, or respond to a valid complaint.</p>
-                  <p><strong className="text-white">7.9.</strong> The Company does not guarantee that all user-generated content is accurate, authentic, safe, or endorsed by Nexora.</p>
-                </Section>
-
-                {/* 8. MESSAGING */}
-                <Section title="8. Messaging and Communication">
-                  <p><strong className="text-white">8.1.</strong> Nexora may provide direct messages, group communication, comments, or other communication tools.</p>
-                  <p><strong className="text-white">8.2.</strong> Users must not use these services for harassment, threats, fraud, spam, unauthorized solicitation, or unlawful communication.</p>
-                  <p><strong className="text-white">8.3.</strong> You must respect the privacy and communication preferences of other users.</p>
-                  <p><strong className="text-white">8.4.</strong> The Company may investigate reported abuse or security incidents in accordance with applicable law and its Privacy Policy.</p>
-                  <p><strong className="text-white">8.5.</strong> Users should exercise caution before sharing sensitive information, passwords, financial details, or confidential documents through messages.</p>
-                </Section>
-
-                {/* 9. MARKETPLACE */}
-                <Section title="9. Nexora Marketplace">
-                  <p><strong className="text-white">9.1.</strong> Nexora Marketplace may allow eligible sellers to list products and buyers to place orders.</p>
-                  <p><strong className="text-white">9.2.</strong> Marketplace transactions are subject to the separate Nexora Marketplace Buyer Terms, Seller Terms & Conditions, Return and Refund Policy, Delivery Policy, and other applicable policies.</p>
-                  <p><strong className="text-white">9.3.</strong> Buyers must provide accurate delivery details and review product descriptions, prices, delivery charges, and applicable conditions before placing an order.</p>
-                  <p><strong className="text-white">9.4.</strong> Sellers are responsible for the accuracy of their product listings, lawful sale of products, product quality, and seller-side obligations under their agreement and applicable law.</p>
-                  <p><strong className="text-white">9.5.</strong> The Company may facilitate order processing, payment integration, customer support, and coordination with third-party delivery providers.</p>
-                  <p><strong className="text-white">9.6.</strong> Delivery times may vary depending on location, seller processing, courier availability, weather, public emergencies, and other circumstances.</p>
-                  <p><strong className="text-white">9.7.</strong> Product availability, pricing, delivery charges, and estimated delivery dates must be reviewed before order confirmation.</p>
-                  <p><strong className="text-white">9.8.</strong> The Company will provide applicable cancellation, return, exchange, and refund rights in accordance with the published Marketplace policies and applicable law.</p>
-                  <p><strong className="text-white">9.9.</strong> Nothing in these Terms removes any statutory rights available to buyers or consumers under Nepalese law.</p>
-                </Section>
-
-                {/* 10. PAYMENTS */}
-                <Section title="10. Payments, Digital Credits, and Riseup-Pay">
-                  <p><strong className="text-white">10.1.</strong> Nexora may integrate third-party payment providers to process eligible transactions.</p>
-                  <p><strong className="text-white">10.2.</strong> Payments must be made through payment methods officially displayed or authorized by Nexora.</p>
-                  <p><strong className="text-white">10.3.</strong> Nexora may introduce Riseup-Pay as an in-platform payment or digital-credit interface.</p>
-                  <p><strong className="text-white">10.4.</strong> Where Nexora offers digital credits or coins:</p>
-                  <ul className="list-disc pl-5 space-y-1">
-                    <li>Their purchase price and applicable conversion rate will be disclosed before purchase.</li>
-                    <li>They may be used only for features and services expressly supported by Nexora.</li>
-                    <li>They must not be used for fraud, manipulation, or unauthorized commercial activity.</li>
-                    <li>Their transferability, expiry, refundability, and redemption conditions will be governed by a separate Digital Credits Policy.</li>
-                    <li>They do not automatically represent a bank deposit, legal tender, or a claim to cash.</li>
-                  </ul>
-                  <p><strong className="text-white">10.5.</strong> Unless expressly stated in a separate policy and permitted by law, digital credits are not redeemable for cash and cannot be withdrawn to a bank account.</p>
-                  <p><strong className="text-white">10.6.</strong> Payment processing may be performed by independent payment providers. Their applicable terms and security requirements may also apply.</p>
-                  <p><strong className="text-white">10.7.</strong> The Company will handle payment complaints, failed transactions, and eligible refunds according to applicable law and the relevant payment policy.</p>
-                  <p><strong className="text-white">10.8.</strong> No additional charge will be imposed after an order or transaction is confirmed unless permitted by law and properly disclosed and accepted.</p>
-                </Section>
-
-                {/* 11. REFERRALS */}
-                <Section title="11. Referrals, Rewards, Gifts, and Promotions">
-                  <p><strong className="text-white">11.1.</strong> Nexora may introduce referral programs, promotional rewards, gifts, bonuses, or other incentive systems.</p>
-                  <p><strong className="text-white">11.2.</strong> Each program may have separate eligibility rules, reward amounts, expiry dates, and usage conditions.</p>
-                  <p><strong className="text-white">11.3.</strong> A referral reward will be credited only when the specified qualifying conditions are satisfied.</p>
-                  <p><strong className="text-white">11.4.</strong> Users must not manipulate referral systems using fake accounts, self-referrals, automated registrations, or misleading activities.</p>
-                  <p><strong className="text-white">11.5.</strong> The Company may withhold, reverse, or cancel rewards obtained through fraud, technical manipulation, or violation of program rules, subject to applicable law.</p>
-                  <p><strong className="text-white">11.6.</strong> Promotional benefits may be changed or discontinued prospectively, subject to previously confirmed rights and applicable law.</p>
-                </Section>
-
-                {/* 12. OTHER SERVICES */}
-                <Section title="12. Work, Learn, Business, and Other Services">
-                  <p><strong className="text-white">12.1.</strong> Nexora may offer job listings, professional profiles, educational content, courses, business tools, productivity services, and other digital features.</p>
-                  <p><strong className="text-white">12.2.</strong> Users must provide truthful information when applying for jobs, publishing courses, offering services, or using professional features.</p>
-                  <p><strong className="text-white">12.3.</strong> Nexora does not guarantee employment, admission, academic results, business success, income, or professional opportunities.</p>
-                  <p><strong className="text-white">12.4.</strong> Users must independently verify the authenticity and suitability of third-party job offers, courses, services, and business opportunities.</p>
-                  <p><strong className="text-white">12.5.</strong> Paid courses, subscriptions, professional services, and other commercial offerings may have additional terms.</p>
-                </Section>
-
-                {/* 13. IP */}
-                <Section title="13. Intellectual Property">
-                  <p><strong className="text-white">13.1.</strong> Nexora's name, logo, branding, software, interface, design, source code, graphics, and platform materials are owned by or licensed to Riseup-Tech Software Company, unless otherwise stated.</p>
-                  <p><strong className="text-white">13.2.</strong> Users may not copy, reproduce, modify, distribute, reverse engineer, sell, or commercially exploit Nexora's intellectual property without written permission, except where permitted by law.</p>
-                  <p><strong className="text-white">13.3.</strong> Users must not use the Nexora or Riseup-Tech name, logo, or brand in a manner that suggests an unauthorized partnership, endorsement, or official representation.</p>
-                  <p><strong className="text-white">13.4.</strong> Users retain rights to their own lawful content, subject to the limited license granted under these Terms.</p>
-                </Section>
-
-                {/* 14. PRIVACY */}
-                <Section title="14. Privacy and Personal Information">
-                  <p><strong className="text-white">14.1.</strong> The Company may collect and process information necessary to register users, provide services, secure accounts, process transactions, prevent fraud, and comply with legal obligations.</p>
-                  <p><strong className="text-white">14.2.</strong> Personal information will be handled in accordance with the Nexora Privacy Policy and applicable Nepalese law.</p>
-                  <p><strong className="text-white">14.3.</strong> The Company will not sell personal information in a manner prohibited by applicable law.</p>
-                  <p><strong className="text-white">14.4.</strong> Information may be shared with service providers, payment processors, delivery partners, or relevant authorities where necessary for service delivery, legal compliance, security, or other lawful purposes.</p>
-                  <p><strong className="text-white">14.5.</strong> Users may request access to, correction of, or deletion of their personal information, subject to applicable law and legitimate record-retention requirements.</p>
-                  <p><strong className="text-white">14.6.</strong> Certain transaction, tax, security, or legal records may need to be retained even after account closure.</p>
-                  <p><strong className="text-white">14.7.</strong> The separate Privacy Policy explains data categories, purposes, retention, sharing, security, and user rights in greater detail.</p>
-                </Section>
-
-                {/* 15. THIRD-PARTY */}
-                <Section title="15. Third-Party Services and Links">
-                  <p><strong className="text-white">15.1.</strong> Nexora may integrate or link to third-party services, websites, payment gateways, courier providers, cloud infrastructure, or other external services.</p>
-                  <p><strong className="text-white">15.2.</strong> Third-party services may operate under their own terms and privacy policies.</p>
-                  <p><strong className="text-white">15.3.</strong> The Company does not control every external service and is not responsible for its independent content, availability, or practices.</p>
-                  <p><strong className="text-white">15.4.</strong> This clause does not exclude any responsibility that the Company has under applicable law or for its own acts or omissions.</p>
-                </Section>
-
-                {/* 16. AVAILABILITY */}
-                <Section title="16. Platform Availability and Changes">
-                  <p><strong className="text-white">16.1.</strong> The Company will make reasonable efforts to keep Nexora available and functional.</p>
-                  <p><strong className="text-white">16.2.</strong> The Company may perform maintenance, updates, security improvements, or technical changes.</p>
-                  <p><strong className="text-white">16.3.</strong> Certain features may be temporarily unavailable due to maintenance, technical failures, cyber incidents, network interruptions, or events beyond reasonable control.</p>
-                  <p><strong className="text-white">16.4.</strong> The Company may introduce, modify, suspend, or discontinue features for legitimate operational, security, legal, or business reasons.</p>
-                  <p><strong className="text-white">16.5.</strong> Where a change materially affects users' rights or paid services, the Company will provide notice where reasonably practicable and as required by law.</p>
-                </Section>
-
-                {/* 17. MODERATION */}
-                <Section title="17. Moderation, Reporting, and Enforcement">
-                  <p><strong className="text-white">17.1.</strong> Users may report accounts, content, messages, products, or activities that violate these Terms.</p>
-                  <p><strong className="text-white">17.2.</strong> The Company may review reports and take proportionate action, including:</p>
-                  <ul className="list-disc pl-5 space-y-1">
-                    <li>Issuing warnings.</li>
-                    <li>Removing or restricting content.</li>
-                    <li>Limiting specific features.</li>
-                    <li>Temporarily suspending accounts.</li>
-                    <li>Permanently disabling accounts.</li>
-                    <li>Restricting transactions or rewards.</li>
-                    <li>Reporting unlawful activity to competent authorities where legally required or justified.</li>
-                  </ul>
-                  <p><strong className="text-white">17.3.</strong> Enforcement decisions may consider the seriousness, frequency, impact, and context of the violation.</p>
-                  <p><strong className="text-white">17.4.</strong> Where appropriate, users may be given an opportunity to appeal or request a review of an enforcement decision.</p>
-                  <p><strong className="text-white">17.5.</strong> The Company may preserve relevant records where necessary for security, investigation, dispute resolution, or legal compliance.</p>
-                </Section>
-
-                {/* 18. TERMINATION */}
-                <Section title="18. Account Suspension and Termination">
-                  <p><strong className="text-white">18.1.</strong> Users may stop using Nexora and request account closure through the available account settings or support channels.</p>
-                  <p><strong className="text-white">18.2.</strong> The Company may suspend or terminate an account where:</p>
-                  <ul className="list-disc pl-5 space-y-1">
-                    <li>The user materially violates these Terms.</li>
-                    <li>The account is involved in fraud, abuse, or unlawful activity.</li>
-                    <li>The user provides false or misleading registration information.</li>
-                    <li>Continued access creates a material security or legal risk.</li>
-                    <li>Suspension is required by a competent authority or applicable law.</li>
-                  </ul>
-                  <p><strong className="text-white">18.3.</strong> Where reasonably possible, the Company will provide notice and an explanation, except where doing so is prohibited or may compromise an investigation or security measure.</p>
-                  <p><strong className="text-white">18.4.</strong> Account closure does not automatically cancel outstanding lawful payment obligations, confirmed orders, disputes, or statutory record-retention requirements.</p>
-                  <p><strong className="text-white">18.5.</strong> Users should review applicable balances, orders, subscriptions, and digital-credit conditions before requesting account closure.</p>
-                </Section>
-
-                {/* 19. DISCLAIMERS */}
-                <Section title="19. Disclaimers">
-                  <p><strong className="text-white">19.1.</strong> Nexora is provided subject to applicable law and the service commitments expressly stated by the Company.</p>
-                  <p><strong className="text-white">19.2.</strong> The Company does not guarantee uninterrupted, error-free, or universally compatible operation of the Platform.</p>
-                  <p><strong className="text-white">19.3.</strong> The Company does not endorse every opinion, post, listing, review, or communication published by users.</p>
-                  <p><strong className="text-white">19.4.</strong> Users are responsible for evaluating user-generated information and third-party offers before relying on them.</p>
-                  <p><strong className="text-white">19.5.</strong> Nothing in this section excludes consumer rights, statutory warranties, or responsibilities that cannot lawfully be excluded.</p>
-                </Section>
-
-                {/* 20. LIABILITY */}
-                <Section title="20. Limitation of Liability">
-                  <p><strong className="text-white">20.1.</strong> To the extent permitted by applicable law, the Company will not be liable for indirect or consequential losses arising solely from circumstances beyond its reasonable control.</p>
-                  <p><strong className="text-white">20.2.</strong> The Company remains responsible for its own obligations, representations, negligence, misconduct, and statutory duties.</p>
-                  <p><strong className="text-white">20.3.</strong> Nothing in these Terms limits liability where such limitation is prohibited by applicable law, including mandatory consumer protection rights.</p>
-                </Section>
-
-                {/* 21. INDEMNIFICATION */}
-                <Section title="21. Indemnification">
-                  <p>
-                    To the extent permitted by law, users may be responsible for losses, claims, or
-                    reasonable costs directly arising from their unlawful conduct, infringement of
-                    third-party rights, fraud, or material breach of these Terms.
-                  </p>
-                  <p>
-                    This clause does not remove any legal responsibility of the Company or create
-                    liability for a user where the law does not permit it.
-                  </p>
-                </Section>
-
-                {/* 22. DISPUTES */}
-                <Section title="22. Complaints and Dispute Resolution">
-                  <p><strong className="text-white">22.1.</strong> Users may submit complaints through Nexora's official support or complaint-handling channels.</p>
-                  <p><strong className="text-white">22.2.</strong> Complaints should include sufficient details to identify the account, transaction, content, or issue.</p>
-                  <p><strong className="text-white">22.3.</strong> The Company will acknowledge, investigate, and respond to complaints within the period required by applicable law and its relevant complaint policy.</p>
-                  <p><strong className="text-white">22.4.</strong> Marketplace complaints will also be handled under the applicable buyer, seller, delivery, and refund policies.</p>
-                  <p><strong className="text-white">22.5.</strong> Where a dispute cannot be resolved internally, the parties may approach the competent authority, consumer protection body, or court in accordance with applicable law.</p>
-                </Section>
-
-                {/* 23. GOVERNING LAW */}
-                <Section title="23. Governing Law">
-                  <p>These Terms shall be governed by the laws of Nepal.</p>
-                  <p>Any dispute shall be handled by the competent authorities or courts of Nepal, subject to mandatory legal rights and jurisdictional requirements.</p>
-                </Section>
-
-                {/* 24. CHANGES */}
-                <Section title="24. Changes to These Terms">
-                  <p><strong className="text-white">24.1.</strong> The Company may update these Terms to reflect legal, operational, security, or service changes.</p>
-                  <p><strong className="text-white">24.2.</strong> The latest version will be published through Nexora or its official website.</p>
-                  <p><strong className="text-white">24.3.</strong> Material changes will be communicated through reasonable means where appropriate.</p>
-                  <p><strong className="text-white">24.4.</strong> Where fresh consent is legally required or the change materially alters the agreement, Nexora may require users to review and accept the revised Terms before continuing to use affected services.</p>
-                  <p><strong className="text-white">24.5.</strong> The version and acceptance date associated with each user's agreement may be recorded for compliance and audit purposes.</p>
-                </Section>
-
-                {/* 25. GENERAL */}
-                <Section title="25. General Provisions">
-                  <p><strong className="text-white">25.1.</strong> If any provision is found invalid or unenforceable, the remaining provisions will continue to apply to the extent permitted by law.</p>
-                  <p><strong className="text-white">25.2.</strong> A failure to enforce a provision does not automatically waive the Company's right to enforce it later.</p>
-                  <p><strong className="text-white">25.3.</strong> These Terms, together with the applicable policies and service-specific agreements, form the agreement governing your use of Nexora.</p>
-                  <p><strong className="text-white">25.4.</strong> If a service-specific agreement conflicts with these general Terms, the service-specific agreement will govern that service to the extent of the conflict, subject to applicable law.</p>
-                  <p><strong className="text-white">25.5.</strong> Users may not transfer their rights or obligations under these Terms without the Company's written consent.</p>
-                </Section>
-
-                {/* 26. CONTACT */}
-                <Section title="26. Official Contact and Support">
-                  <div className="bg-[#0A1C4F] border border-white/10 rounded-xl p-4 space-y-2 text-sm">
-                    <p><strong className="text-white">Platform:</strong> Nexora</p>
-                    <p><strong className="text-white">Operator:</strong> Riseup-Tech Software Company</p>
-                    <p><strong className="text-white">Website:</strong>{' '}
-                      <a href="https://riseuptech.com.np" target="_blank" rel="noopener noreferrer" className="text-[#00A3FF] hover:underline">
-                        https://riseuptech.com.np
-                      </a>
-                    </p>
-                    <p><strong className="text-white">Email:</strong>{' '}
-                      <a href="mailto:mail@riseuptech.com.np" className="text-[#00A3FF] hover:underline">
-                        mail@riseuptech.com.np
-                      </a>
-                    </p>
-                    <p><strong className="text-white">Phone:</strong> +977 9827399860</p>
-                    <p><strong className="text-white">Address:</strong> Tilathi-Koiladi-2, Launiya, Saptari</p>
-                    <p><strong className="text-white">Grievance Contact:</strong> +977 9823034888</p>
-                  </div>
-                </Section>
-
-                {/* USER DECLARATION */}
-                <div className="mt-8 pt-6 border-t border-[#00A3FF]/20">
-                  <div className="bg-gradient-to-br from-[#00A3FF]/5 to-transparent border border-[#00A3FF]/20 rounded-xl p-4">
-                    <h3 className="text-[#00A3FF] font-bold text-sm uppercase tracking-wider mb-3">
-                      User Declaration and Acceptance
+                {/* Sections */}
+                {sections.map((section) => (
+                  <section
+                    key={section.id}
+                    data-section-id={section.id}
+                    className="mb-7 scroll-mt-4"
+                  >
+                    <h3 className="text-[#00A3FF] font-semibold text-sm sm:text-base mb-2.5">
+                      {section.title}
                     </h3>
-                    <p className="text-sm text-gray-300 mb-3">
-                      By selecting "I Agree" and completing registration, I confirm that:
-                    </p>
-                    <ul className="space-y-2 text-sm text-gray-300">
-                      <li className="flex gap-2">
-                        <span className="text-[#00A3FF] shrink-0">✓</span>
-                        I have read and understood the Nexora User Terms & Conditions.
-                      </li>
-                      <li className="flex gap-2">
-                        <span className="text-[#00A3FF] shrink-0">✓</span>
-                        I agree to comply with these Terms and applicable Nexora policies.
-                      </li>
-                      <li className="flex gap-2">
-                        <span className="text-[#00A3FF] shrink-0">✓</span>
-                        The information I provide during registration is accurate to the best of my knowledge.
-                      </li>
-                      <li className="flex gap-2">
-                        <span className="text-[#00A3FF] shrink-0">✓</span>
-                        I understand that specific services may require additional terms and conditions.
-                      </li>
-                      <li className="flex gap-2">
-                        <span className="text-[#00A3FF] shrink-0">✓</span>
-                        I understand that my personal information will be processed in accordance with the Nexora Privacy Policy.
-                      </li>
-                      <li className="flex gap-2">
-                        <span className="text-[#00A3FF] shrink-0">✓</span>
-                        I understand that I may stop using Nexora and request account closure, subject to applicable legal and contractual obligations.
-                      </li>
-                    </ul>
-                  </div>
-                </div>
 
-                {/* Document footer */}
-                <div className="text-center pt-4 pb-2 text-xs text-gray-500 space-y-1">
-                  <p>— End of Document —</p>
-                  <p>Approved By: CEO and Board of Directors — Riseup-Tech Software Company</p>
-                  <p className="italic">Document Status: Draft – Subject to Legal Review</p>
+                    {section.content?.map((para, i) => (
+                      <p key={i} className="mb-2.5 text-[13px] sm:text-sm text-gray-300">
+                        {para}
+                      </p>
+                    ))}
+
+                    {section.definitions && (
+                      <div className="space-y-1.5 mt-2">
+                        {section.definitions.map((d, i) => (
+                          <div
+                            key={i}
+                            className="text-[13px] p-2.5 rounded-lg bg-[#0A1C4F]/50 border border-white/5"
+                          >
+                            <span className="text-[#00A3FF] font-semibold">{d.term}: </span>
+                            <span className="text-gray-300">{d.def}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {section.list && (
+                      <div className="space-y-1.5 mt-2">
+                        {section.list.map((item, i) => (
+                          <p key={i} className="text-[13px] sm:text-sm text-gray-300">
+                            {item}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+
+                    {section.subsections?.map((sub, i) => (
+                      <div key={i} className="mt-3 pl-3 border-l-2 border-[#00A3FF]/20">
+                        <h4 className="text-white font-medium text-[12.5px] sm:text-sm mb-1.5">
+                          {sub.title}
+                        </h4>
+                        <p className="text-[13px] sm:text-sm text-gray-400">
+                          {sub.content}
+                        </p>
+                      </div>
+                    ))}
+
+                    {section.numbered && (
+                      <ol className="list-none space-y-1.5 mt-2">
+                        {section.numbered.map((item, i) => (
+                          <li key={i} className="text-[13px] sm:text-sm text-gray-300 flex gap-2.5">
+                            <span className="text-[#00A3FF] font-semibold shrink-0">
+                              {i + 1}.
+                            </span>
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+
+                    {section.footer && (
+                      <p className="mt-3 text-[13px] text-gray-400 italic">
+                        {section.footer}
+                      </p>
+                    )}
+
+                    {section.contactBlock && (
+                      <div className="mt-3 p-4 rounded-xl bg-[#0A1C4F]/70 border border-[#00A3FF]/20 text-[13px] space-y-1">
+                        <p>
+                          <span className="text-gray-500">Company: </span>
+                          <span className="text-white">Riseup-Tech Software Company </span>
+                        </p>
+                        <p>
+                          <span className="text-gray-500">Platform: </span>
+                          <span className="text-white">Nexora</span>
+                        </p>
+                        <p>
+                          <span className="text-gray-500">Country: </span>
+                          <span className="text-white">Nepal</span>
+                        </p>
+                        <p>
+                          <span className="text-gray-500">Official Website: </span>
+                          <a
+                            href="https://nexora.riseuptech.com.np"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#00A3FF] hover:underline"
+                          >
+                            nexora.riseuptech.com.np
+                          </a>
+                        </p>
+                        <p>
+                          <span className="text-gray-500">Company Website: </span>
+                          <a
+                            href="https://www.riseuptech.com.np"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#00A3FF] hover:underline"
+                          >
+                            www.riseuptech.com.np
+                          </a>
+                        </p>
+                        <p>
+                          <span className="text-gray-500">Email: </span>
+                          <a
+                            href="mailto:mail@riseuptech.com.np"
+                            className="text-[#00A3FF] hover:underline"
+                          >
+                            mail@riseuptech.com.np
+                          </a>
+                        </p>
+                        <div className="pt-2 mt-2 border-t border-white/10 text-[11.5px] text-gray-400 space-y-1">
+                          <p>
+                            General inquiries:{' '}
+                            <span className="text-white font-medium">Nexora Terms & Conditions Inquiry</span>
+                          </p>
+                          <p>
+                            Violation complaints:{' '}
+                            <span className="text-white font-medium">Nexora User Complaint</span>
+                          </p>
+                          <p>
+                            Privacy concerns: refer to the{' '}
+                            <span className="text-white font-medium">Nexora Privacy Policy</span>
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                ))}
+
+                <div className="text-center text-[11px] text-gray-500 py-4 border-t border-white/10 mt-6">
+                  Document Owner: Riseup-Tech Software Company  · NEX-USER-001 · Version 1.0
+                  <br />
+                  <span className="text-gray-600">Status: Approved and Effective</span>
+                  <br />
+                  <span className="text-gray-600 mt-2 inline-block">END OF TERMS & CONDITIONS</span>
                 </div>
               </div>
+            </div>
 
-              {/* Footer */}
-              <div className="p-3 sm:p-4 border-t border-white/10 bg-[#031A4A]/50 flex gap-3">
-                <button
-                  onClick={onClose}
-                  className="flex-1 py-2.5 rounded-xl border border-white/20 text-white text-sm font-semibold hover:bg-white/5 transition"
-                >
-                  Close
-                </button>
-                <button
-                  onClick={() => {
-                    onAccept();
-                    onClose();
-                  }}
-                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-[#00A3FF] text-white text-sm font-bold shadow-lg hover:opacity-90 transition"
-                >
-                  I Agree & Accept
-                </button>
-              </div>
-            </motion.div>
-          </div>
-
-          {/* Custom scrollbar styling */}
-          <style>{`
-            .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-            .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-            .custom-scrollbar::-webkit-scrollbar-thumb {
-              background: rgba(0, 163, 255, 0.3);
-              border-radius: 9999px;
-            }
-            .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-              background: rgba(0, 163, 255, 0.5);
-            }
-          `}</style>
-        </>
+            {/* ===== FOOTER ===== */}
+            <div className="px-5 sm:px-6 py-4 border-t border-white/10 flex flex-col sm:flex-row gap-3 shrink-0 bg-[#031A4A]/60">
+              <button
+                onClick={onClose}
+                className="order-2 sm:order-1 flex-1 py-2.5 rounded-xl border border-white/20 text-white font-semibold hover:bg-white/5 transition text-sm"
+              >
+                Close
+              </button>
+              <button
+                onClick={() => {
+                  onAccept?.();
+                  onClose();
+                }}
+                className="order-1 sm:order-2 flex-1 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-[#00A3FF] text-white font-bold hover:opacity-90 transition text-sm flex items-center justify-center gap-2"
+              >
+                <CheckCircle2 size={16} />
+                I Agree
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
       )}
     </AnimatePresence>
   );
