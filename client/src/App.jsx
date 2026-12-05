@@ -76,8 +76,8 @@ function AppRoutes() {
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
-        <Route path="/terms" element={<Terms />} />
-        <Route path="/terms/:slug" element={<Terms />} />
+        <Route path="/UserGuide" element={<Terms />} />
+        <Route path="/UserGuide/:slug" element={<Terms />} />
       </Routes>
     </Suspense>
   );

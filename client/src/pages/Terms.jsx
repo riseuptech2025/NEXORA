@@ -100,7 +100,7 @@ function PoliciesIndex() {
             <PolicyCard
               key={policy.slug}
               policy={policy}
-              onClick={() => navigate(`/terms/${policy.slug}`)}
+              onClick={() => navigate(`/UserGuide/${policy.slug}`)}
             />
           ))}
         </div>
@@ -151,7 +151,7 @@ function PolicyDetail() {
         <div className="text-center">
           <h1 className="text-2xl font-bold text-gray-900 mb-4">Policy not found</h1>
           <button
-            onClick={() => navigate('/terms')}
+            onClick={() => navigate('/UserGuide')}
             className="text-[#00A3FF] hover:underline font-medium"
           >
             ← Back to all policies
@@ -170,7 +170,7 @@ function PolicyDetail() {
           <aside className="hidden lg:block">
             <div className="sticky top-24">
               <Link
-                to="/terms"
+                to="/UserGuide"
                 className="inline-flex items-center text-sm font-medium text-gray-600 hover:text-[#00A3FF] mb-4"
               >
                 <FiChevronLeft className="w-4 h-4 mr-1" />
@@ -186,7 +186,7 @@ function PolicyDetail() {
                     return (
                       <button
                         key={p.slug}
-                        onClick={() => navigate(`/terms/${p.slug}`)}
+                        onClick={() => navigate(`/UserGuide/${p.slug}`)}
                         className={`group w-full flex items-start gap-3 text-left rounded-xl px-3 py-2.5 transition-colors ${
                           active ? 'bg-[#00A3FF]/10' : 'hover:bg-gray-50'
                         }`}
@@ -239,7 +239,7 @@ function PolicyDetail() {
             {/* Mobile top bar */}
             <div className="lg:hidden mb-4 flex items-center justify-between gap-3">
               <Link
-                to="/terms"
+                to="/UserGuide"
                 className="inline-flex items-center text-sm font-medium text-gray-600 hover:text-[#00A3FF]"
               >
                 <FiChevronLeft className="w-4 h-4 mr-1" />
@@ -294,7 +294,7 @@ function PolicyDetail() {
                   mail@riseuptech.com.np
                 </a>
                 <button
-                  onClick={() => navigate('/terms')}
+                  onClick={() => navigate('/UserGuide')}
                   className="inline-flex items-center text-sm font-medium text-gray-600 hover:text-gray-900"
                 >
                   View all policies
@@ -333,7 +333,7 @@ function PolicyDetail() {
                   <button
                     key={p.slug}
                     onClick={() => {
-                      navigate(`/terms/${p.slug}`);
+                      navigate(`/UserGuide/${p.slug}`);
                       setMobileOpen(false);
                     }}
                     className={`group w-full flex items-start gap-3 text-left rounded-xl px-3 py-3 transition-colors ${
@@ -398,7 +398,7 @@ function PolicyPrevNext({ slug, navigate }) {
     <div className="mt-6 grid gap-3 sm:grid-cols-2">
       {prev ? (
         <button
-          onClick={() => navigate(`/terms/${prev.slug}`)}
+          onClick={() => navigate(`/UserGuide/${prev.slug}`)}
           className="group text-left rounded-2xl border border-gray-200 bg-white p-4 hover:border-[#00A3FF]/60 hover:shadow-sm transition-all"
         >
           <span className="flex items-center text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
@@ -414,7 +414,7 @@ function PolicyPrevNext({ slug, navigate }) {
 
       {next ? (
         <button
-          onClick={() => navigate(`/terms/${next.slug}`)}
+          onClick={() => navigate(`/UserGuide/${next.slug}`)}
           className="group text-right rounded-2xl border border-gray-200 bg-white p-4 hover:border-[#00A3FF]/60 hover:shadow-sm transition-all sm:col-start-2"
         >
           <span className="flex items-center justify-end text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
