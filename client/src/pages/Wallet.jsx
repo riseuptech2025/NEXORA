@@ -228,8 +228,8 @@ export default function Wallet() {
               
               <div className="text-right">
                 <p className="text-blue-200/60 text-[7px] uppercase tracking-[0.25em] mb-1 font-semibold">Referral Code</p>
-                <p className="text-[#00C2FF] font-mono font-bold text-[13px] tracking-[0.15em]">{referralCode}</p>
-                {/* <p className="text-[#00C2FF] font-mono font-bold text-[13px] tracking-[0.15em]">Code will appear after official launch</p> */}
+                {/* <p className="text-[#00C2FF] font-mono font-bold text-[13px] tracking-[0.15em]">{referralCode}</p> */}
+                <p className="text-[#00C2FF] font-mono font-bold text-[13px] tracking-[0.15em]">Code will appear after official launch</p>
               </div>
             </div>
           </div>
