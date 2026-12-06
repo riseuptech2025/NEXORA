@@ -44,9 +44,8 @@ const getUserAvatar = (userOrName, bgColor = '003B99') => {
 };
 
 export default function Discover() {
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, token } = useAuth();
   const navigate = useNavigate();
-  const token = localStorage.getItem('nexora_token');
   const commentInputRef = useRef(null);
   const editorRef = useRef(null);
 
@@ -119,13 +118,16 @@ export default function Discover() {
   const handleSearch = async (e) => {
     const query = e.target.value;
     setSearchQuery(query);
-    if (query.length > 2) {
+    if (query.trim().length > 0 && token) {
       setIsSearching(true);
       try {
-        const res = await api.searchUsers(query);
-        setSearchResults(res.users);
+        const res = await api.searchUsers(query, token);
+        setSearchResults(res.users || []);
       } catch (err) { console.error(err); } finally { setIsSearching(false); }
-    } else { setSearchResults([]); }
+    } else {
+      setSearchResults([]);
+      setIsSearching(false);
+    }
   };
 
   useEffect(() => {
@@ -436,7 +438,7 @@ export default function Discover() {
               <button onClick={() => { setSearchQuery(''); setSearchResults([]); }} className="absolute inset-y-0 right-4 flex items-center text-gray-400 hover:text-red-500"><X size={16} /></button>
             )}
             <AnimatePresence>
-              {searchQuery.length > 2 && (
+              {searchQuery.trim().length > 0 && (
                 <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="absolute top-full left-0 w-full mt-2 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden z-50 max-h-60 overflow-y-auto">
                   {isSearching ? (<div className="p-4 text-center text-sm text-gray-500">Searching...</div>) : searchResults.length > 0 ? (
                     searchResults.map((u) => (
@@ -445,6 +447,8 @@ export default function Discover() {
                         <div><h4 className="text-sm font-bold text-gray-900">{u.name}</h4><p className="text-xs text-gray-500">{u.occupation || 'Nexora Member'}</p></div>
                       </div>
                     ))
+                  ) : !token ? (
+                    <button onClick={() => navigate('/login', { state: { from: '/discover' } })} className="w-full p-4 text-center text-sm text-[#0055FF] hover:bg-gray-50">Log in to search users.</button>
                   ) : (<div className="p-4 text-center text-sm text-gray-500">No users found.</div>)}
                 </motion.div>
               )}

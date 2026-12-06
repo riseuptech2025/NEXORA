@@ -28,7 +28,8 @@ export const api = {
   verifyOTP: (email, otp) => request('/api/auth/verify-otp', { method: 'POST', body: { email, otp } }),
   signup: (payload) => request('/api/auth/signup', { method: 'POST', body: payload }),
   login: (payload) => request('/api/auth/login', { method: 'POST', body: payload }),
-  searchUsers: (query) => request(`/api/auth/search?q=${query}`),
+  searchUsers: (query, token) =>
+    request(`/api/auth/search?q=${encodeURIComponent(query)}`, { token }),
   me: (token) => request('/api/auth/me', { token }),
   toggleFollow: (id, token) => request(`/api/social/follow/${id}`, { method: 'POST', token }),
   getUserById: (id, token) => request(`/api/social/user/${id}`, { token }),
