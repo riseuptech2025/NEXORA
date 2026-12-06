@@ -44,6 +44,8 @@ export default function PostCard({
   readOnly = false,
 }) {
   const navigate = useNavigate();
+  const postCardRef = useRef(null);
+  const seenPostIdRef = useRef(null);
 
   const requireLogin = () => {
     if (!readOnly) return false;
@@ -91,6 +93,33 @@ export default function PostCard({
   const isSaved = saves.some((s) => String(s?._id || s) === String(userId));
 
   const sync = (patch) => onUpdate?.({ _id: post._id, ...patch });
+
+  useEffect(() => {
+    const postId = String(post._id || '');
+    const target = postCardRef.current;
+    if (
+      !token ||
+      !postId ||
+      !target ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      const hasBeenViewed = entries.some((entry) => entry.isIntersecting);
+      if (!hasBeenViewed || seenPostIdRef.current === postId) return;
+
+      seenPostIdRef.current = postId;
+      observer.unobserve(target);
+      api.markPostSeen(postId, token).catch((err) => {
+        console.error('Failed to mark post as seen:', err);
+      });
+    }, { threshold: 0.1 });
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [post._id, token]);
 
   // ----- close menu on outside click / escape -----
   useEffect(() => {
@@ -258,7 +287,11 @@ export default function PostCard({
   };
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+    <div
+      ref={postCardRef}
+      data-post-id={post._id}
+      className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden"
+    >
       {/* HEADER */}
       <div className="p-4 flex items-center justify-between">
         <div

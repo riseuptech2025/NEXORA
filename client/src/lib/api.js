@@ -48,6 +48,8 @@ getMySavedPosts: (token) =>
   request('/api/social/posts/saved/my', { token }),
   getPosts: (token, tab = 'foryou') => request(`/api/social/posts?tab=${tab}`, { token }),
   getPostById: (id, token) => request(`/api/social/posts/${id}`, { token }),
+  markPostSeen: (id, token) =>
+    request(`/api/social/posts/${id}/seen`, { method: 'PUT', token }),
   incrementView: (postId, token) => request(`/api/social/posts/${postId}/view`, { method: 'PUT', token }),
   getUserPosts: (id, token) => request(`/api/social/posts/user/${id}`, { token }),
   getNotifications: (token) => request('/api/social/notifications', { token }),

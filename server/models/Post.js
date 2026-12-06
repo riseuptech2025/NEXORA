@@ -4,6 +4,11 @@ const postSchema = new mongoose.Schema(
   {
     author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     content: { type: String, required: true },
+    viewers: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+      default: [],
+      select: false,
+    },
     mediaUrl: { type: String },
     mediaType: { type: String, enum: ['image', 'video', 'pdf', 'none'], default: 'none' },
 
@@ -30,7 +35,15 @@ const postSchema = new mongoose.Schema(
     shares: { type: Number, default: 0 },
     views: { type: Number, default: 0 }
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: {
+      transform(_doc, result) {
+        delete result.viewers;
+        return result;
+      },
+    },
+  }
 );
 
 module.exports = mongoose.models.Post || mongoose.model('Post', postSchema);

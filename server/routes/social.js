@@ -39,6 +39,7 @@ router.delete('/posts/:id/comments/:commentId', requireAuth, socialController.de
 router.delete('/posts/:id/comments/:commentId/replies/:replyId', requireAuth, socialController.deleteCommentReply);
 router.put('/posts/:id/share', requireAuth, socialController.sharePost);
 router.put('/posts/:id/view', requireAuth, socialController.incrementView);
+router.put('/posts/:id/seen', requireAuth, socialController.markPostSeen);
 
 // ---- users / network ----
 router.post('/follow/:id', requireAuth, socialController.toggleFollow);

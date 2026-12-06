@@ -8,6 +8,7 @@ const Story = require('../models/Story');
 const Job = require('../models/Job');
 const cloudinary = require('cloudinary').v2;
 const { includesId, removeId } = require('../utils/arrayHelpers');
+const { orderFeed, stripViewers } = require('../utils/feedOrder');
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -123,6 +124,7 @@ exports.getUserProfile = async (req, res) => {
 
     if (!currentUserId) {
       const posts = await Post.find({ author: targetUserId, visibility: 'public' })
+        .select('+viewers')
         .populate('author', 'name occupation profileImageUrl')
         .populate('comments.user', 'name profileImageUrl')
         .populate('comments.replies.user', 'name profileImageUrl')
@@ -133,7 +135,7 @@ exports.getUserProfile = async (req, res) => {
         isFollowing: false,
         relationship: 'None',
         mutualFriends: [],
-        posts,
+        posts: orderFeed(posts, null).map(stripViewers),
       });
     }
 
@@ -165,6 +167,7 @@ exports.getUserProfile = async (req, res) => {
     if (!isOwner) postQuery.visibility = { $ne: 'private' };
 
     let posts = await Post.find(postQuery)
+      .select('+viewers')
       .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name profileImageUrl')
       .populate('comments.replies.user', 'name profileImageUrl')
@@ -187,7 +190,7 @@ exports.getUserProfile = async (req, res) => {
       isFollowing,
       relationship,
       mutualFriends,
-      posts,
+      posts: orderFeed(posts, currentUserId).map(stripViewers),
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -286,13 +289,14 @@ exports.getPosts = async (req, res) => {
         author: { $in: currentUser.following },
         visibility: { $in: ['public', 'companions'] },
       })
+        .select('+viewers')
         .populate('author', 'name occupation profileImageUrl')
         .populate('comments.user', 'name profileImageUrl')
         .populate('comments.replies.user', 'name profileImageUrl')
         .sort({ createdAt: -1 })
         .limit(50);
 
-      return res.status(200).json(posts);
+      return res.status(200).json(orderFeed(posts, userId).map(stripViewers));
     }
 
     if (tab === 'trending') {
@@ -319,17 +323,18 @@ exports.getPosts = async (req, res) => {
         { path: 'comments.user', select: 'name profileImageUrl' },
         { path: 'comments.replies.user', select: 'name profileImageUrl' },
       ]);
-      return res.status(200).json(populated);
+      return res.status(200).json(orderFeed(populated, userId).map(stripViewers));
     }
 
     const posts = await Post.find({ visibility: 'public' })
+      .select('+viewers')
       .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name profileImageUrl')
       .populate('comments.replies.user', 'name profileImageUrl')
       .sort({ createdAt: -1 })
       .limit(50);
 
-    return res.status(200).json(posts);
+    return res.status(200).json(orderFeed(posts, userId).map(stripViewers));
   } catch (err) {
     console.error('Get posts error:', err);
     return res.status(500).json({ error: err.message });
@@ -392,12 +397,15 @@ exports.getUserPosts = async (req, res) => {
     if (!isOwner) query.visibility = { $ne: 'private' };
 
     const posts = await Post.find(query)
+      .select('+viewers')
       .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name profileImageUrl')
       .populate('comments.replies.user', 'name profileImageUrl')
       .sort({ createdAt: -1 });
 
-    if (isOwner) return res.status(200).json(posts);
+    if (isOwner) {
+      return res.status(200).json(orderFeed(posts, viewerId).map(stripViewers));
+    }
 
     const [viewer, author] = await Promise.all([
       User.findById(viewerId).select('following'),
@@ -416,7 +424,7 @@ exports.getUserPosts = async (req, res) => {
       return true;
     });
 
-    return res.status(200).json(filtered);
+    return res.status(200).json(orderFeed(filtered, viewerId).map(stripViewers));
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -517,6 +525,26 @@ exports.updateSettings = async (req, res) => {
 exports.incrementView = async (req, res) => {
   try {
     await Post.findByIdAndUpdate(req.params.id, { $inc: { views: 1 } });
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+exports.markPostSeen = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid post id' });
+    }
+
+    const post = await Post.findByIdAndUpdate(
+      id,
+      { $addToSet: { viewers: req.userId } },
+      { new: false }
+    ).select('_id');
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+
     return res.status(200).json({ success: true });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -1193,12 +1221,13 @@ exports.getMyApplications = async (req, res) => {
 exports.getMySavedPosts = async (req, res) => {
   try {
     const posts = await Post.find({ saves: req.userId })
+      .select('+viewers')
       .populate('author', 'name occupation profileImageUrl')
       .populate('comments.user', 'name profileImageUrl')
       .populate('comments.replies.user', 'name profileImageUrl')
       .sort({ createdAt: -1 })
       .lean();
-    return res.status(200).json(posts);
+    return res.status(200).json(orderFeed(posts, req.userId).map(stripViewers));
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
