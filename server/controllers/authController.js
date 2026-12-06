@@ -2,10 +2,12 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const nodemailer = require('nodemailer');
-const { randomInt } = require('crypto');
+const { randomBytes, randomInt } = require('crypto');
+const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
 const OTP = require('../models/OTP');
 
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID?.trim());
 const OTP_TTL_MS = 10 * 60 * 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MOBILE_RE = /^\+?\d{7,15}$/;
@@ -271,6 +273,132 @@ exports.login = async (req, res) => {
   }
 };
 
+// ---------- GOOGLE LOGIN ----------
+exports.googleLogin = async (req, res) => {
+  const credential = req.body?.credential;
+  if (typeof credential !== 'string' || !credential.trim()) {
+    return res.status(400).json({ error: 'Google credential is required' });
+  }
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  if (!clientId) {
+    return res.status(500).json({ error: 'Google sign-in is not configured' });
+  }
+
+  try {
+    let payload;
+    try {
+      const ticket = await googleClient.verifyIdToken({
+        idToken: credential.trim(),
+        audience: clientId,
+      });
+      payload = ticket.getPayload();
+    } catch (verificationError) {
+      console.error('[GoogleAuth] ID token verification failed:', {
+        name: verificationError.name,
+        message: verificationError.message,
+        code: verificationError.code,
+      });
+      return res.status(401).json({ error: 'Invalid Google credential' });
+    }
+
+    if (
+      !payload ||
+      typeof payload.sub !== 'string' ||
+      typeof payload.email !== 'string' ||
+      payload.email_verified !== true
+    ) {
+      return res.status(401).json({ error: 'A verified Google email is required' });
+    }
+
+    const googleId = payload.sub;
+    const email = payload.email.trim().toLowerCase();
+    let user = await User.findOne({ googleId });
+    if (!user) user = await User.findOne({ email });
+
+    if (user) {
+      if (user.googleId && user.googleId !== googleId) {
+        return res.status(409).json({ error: 'This email is linked to another Google account' });
+      }
+
+      let changed = false;
+      if (!user.googleId) {
+        user.googleId = googleId;
+        changed = true;
+      }
+      if (typeof user.mobile !== 'string' || !user.mobile.trim()) {
+        user.mobile = `g_${googleId}_${Date.now()}`;
+        changed = true;
+      }
+      if (!user.profileImageUrl && payload.picture) {
+        user.profileImageUrl = payload.picture;
+        changed = true;
+      }
+
+      const needsProfileCompletion =
+        !user.dob || !user.address || !user.mobile || user.mobile.startsWith('g_');
+      if (user.needsProfileCompletion !== needsProfileCompletion) {
+        user.needsProfileCompletion = needsProfileCompletion;
+        changed = true;
+      }
+      if (changed) await user.save();
+    } else {
+      const placeholderMobile = `g_${googleId}_${Date.now()}`;
+      user = await User.create({
+        name: payload.name || email.split('@')[0],
+        email,
+        password: await bcrypt.hash(randomBytes(32).toString('hex'), 10),
+        mobile: placeholderMobile,
+        profileImageUrl: payload.picture || '',
+        isVerified: true,
+        googleId,
+        needsProfileCompletion: true,
+        referralCode: await generateReferralCode(),
+      });
+    }
+
+    const needsProfileCompletion =
+      !user.dob || !user.address || !user.mobile || user.mobile.startsWith('g_');
+
+    return res.status(200).json({
+      token: signToken(String(user._id)),
+      needsProfileCompletion,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        mobile: user.mobile,
+        gender: user.gender,
+        dob: user.dob,
+        address: user.address,
+        education: user.education,
+        occupation: user.occupation,
+        skills: user.skills,
+        company: user.company,
+        website: user.website,
+        profileImageUrl: user.profileImageUrl,
+        linkedinUrl: user.linkedinUrl,
+        githubUrl: user.githubUrl,
+        bio: user.bio,
+        referralCode: user.referralCode,
+        coins: user.coins,
+        followers: user.followers || [],
+        following: user.following || [],
+        settings: user.settings,
+      },
+    });
+  } catch (err) {
+    console.error('[GoogleAuth] Account sign-in failed:', {
+      name: err.name,
+      code: err.code,
+      validationPaths: err.errors ? Object.keys(err.errors) : undefined,
+    });
+    if (err.code === 11000) {
+      return res.status(409).json({ error: 'An account already exists for this Google email' });
+    }
+    return res.status(500).json({ error: 'Google sign-in failed' });
+  }
+};
+
 // ---------- ME ----------
 exports.me = async (req, res) => {
   try {
@@ -343,6 +471,9 @@ exports.updateProfile = async (req, res) => {
     }
     if (updates.skills && !Array.isArray(updates.skills)) {
       return res.status(400).json({ error: 'skills must be an array' });
+    }
+    if (updates.dob && updates.address && updates.mobile && !updates.mobile.startsWith('g_')) {
+      updates.needsProfileCompletion = false;
     }
 
     const updatedUser = await User.findByIdAndUpdate(

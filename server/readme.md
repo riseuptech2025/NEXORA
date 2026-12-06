@@ -71,6 +71,10 @@ The backend is responsible for:
 
 *The list represents the intended technology stack. Actual dependencies should match the project's package.json.*
 
+## Google Sign-In Configuration
+
+Set `GOOGLE_CLIENT_ID` in the backend environment and `VITE_GOOGLE_CLIENT_ID` in the frontend environment to the same Google OAuth Web client ID. Add the frontend's deployed origin to the client's authorized JavaScript origins in Google Cloud Console. Do not commit environment files or credentials.
+
 ## 🏗️ Backend Architecture
 
 Nexora follows a modular backend architecture that separates application responsibilities into different layers.

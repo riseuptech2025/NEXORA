@@ -21,6 +21,8 @@ import {
 
 import TermsAndConditions from '../components/TermsAndConditions';
 import PrivacyPolicy from '../components/PrivacyPolicy';
+import GoogleLoginButton from '../components/GoogleLoginButton';
+import DobSelect from '../components/DobSelect';
 
 // ================= ANIMATIONS =================
 
@@ -729,13 +731,12 @@ export default function Signup() {
                           <span className="text-red-400">*</span>
                         </label>
 
-                        <input
-                          type="date"
-                          name="dob"
+                        <DobSelect
                           value={formData.dob}
-                          onChange={handleChange}
-                          max={new Date().toISOString().split('T')[0]}
-                          className={`${inputClass} [color-scheme:dark]`}
+                          onChange={(dob) =>
+                            setFormData((current) => ({ ...current, dob }))
+                          }
+                          variant="dark"
                         />
 
                       </div>
@@ -1099,6 +1100,17 @@ export default function Signup() {
 
               </p>
             </div>
+
+            {step === 1 && (
+              <>
+                <div className="my-5 flex items-center gap-2">
+                  <hr className="flex-1 border-white/10" />
+                  <span className="text-xs text-gray-400">or sign up with</span>
+                  <hr className="flex-1 border-white/10" />
+                </div>
+                <GoogleLoginButton text="signup_with" />
+              </>
+            )}
 
           </div>
         </div>

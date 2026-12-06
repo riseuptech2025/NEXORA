@@ -28,6 +28,8 @@ export const api = {
   verifyOTP: (email, otp) => request('/api/auth/verify-otp', { method: 'POST', body: { email, otp } }),
   signup: (payload) => request('/api/auth/signup', { method: 'POST', body: payload }),
   login: (payload) => request('/api/auth/login', { method: 'POST', body: payload }),
+  googleLogin: (credential) =>
+    request('/api/auth/google', { method: 'POST', body: { credential } }),
   searchUsers: (query, token) =>
     request(`/api/auth/search?q=${encodeURIComponent(query)}`, { token }),
   me: (token) => request('/api/auth/me', { token }),

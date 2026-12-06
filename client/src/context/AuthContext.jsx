@@ -59,6 +59,24 @@ export function AuthProvider({ children }) {
     return user;
   }, []);
 
+  const googleLogin = useCallback(async (credential) => {
+    const result = await api.googleLogin(credential);
+    const authenticatedUser = {
+      ...result.user,
+      needsProfileCompletion: result.needsProfileCompletion,
+    };
+    localStorage.setItem(TOKEN_KEY, result.token);
+    localStorage.setItem(USER_KEY, JSON.stringify(authenticatedUser));
+    setToken(result.token);
+    setUser(authenticatedUser);
+    return { ...result, user: authenticatedUser };
+  }, []);
+
+  const updateUser = useCallback((updatedUser) => {
+    localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+    setUser(updatedUser);
+  }, []);
+
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
@@ -71,7 +89,7 @@ export function AuthProvider({ children }) {
 
   // IMPORTANT: Expose setUser so Profile.jsx can update it
   return (
-    <AuthContext.Provider value={{ user, token, loading, isAuthenticated, isGuest, login, signup, logout, setUser }}>
+    <AuthContext.Provider value={{ user, token, loading, isAuthenticated, isGuest, login, signup, googleLogin, logout, setUser, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

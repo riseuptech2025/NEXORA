@@ -32,6 +32,7 @@ const Notifications = lazy(() => import('./pages/Notifications'));
 const Premium       = lazy(() => import('./pages/Premium'));
 const PostDetails   = lazy(() => import('./pages/PostDetails'));
 const Terms = lazy(() => import('./pages/Terms'));
+const CompleteProfile = lazy(() => import('./pages/CompleteProfile'));
 function PageLoader() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-white">
@@ -56,6 +57,10 @@ function AppRoutes() {
         </Route>
 
         <Route path="/job/:id" element={<JobDetails />} />
+        <Route
+          path="/complete-profile"
+          element={<ProtectedRoute><CompleteProfile /></ProtectedRoute>}
+        />
 
         {/* Auth-only routes */}
         <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
+import GoogleLoginButton from '../components/GoogleLoginButton';
 
 // ---------- Animation variants (shared style) ----------
 const fadeInUp = {
@@ -298,6 +299,10 @@ export default function Login() {
               or
             </span>
             <div className="flex-1 h-[1px] bg-white/10" />
+          </motion.div>
+
+          <motion.div variants={fadeInUp} className="mb-7">
+            <GoogleLoginButton />
           </motion.div>
 
           {/* Signup link */}
