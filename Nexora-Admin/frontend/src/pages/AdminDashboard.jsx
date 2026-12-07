@@ -3,7 +3,7 @@ import { useNavigate, Link, Outlet, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, Users, Building2, LogOut, ShieldCheck, ShieldAlert,
-  UserCog, MessageSquare, Menu, X,
+  UserCog, MessageSquare, Menu, X, User,
 } from 'lucide-react';
 
 const ITEM_SIZE = 56;
@@ -40,6 +40,7 @@ export default function AdminDashboard() {
       ? [{ icon: UserCog, label: 'Admins', path: '/dashboard/admins' }]
       : []),
     { icon: MessageSquare, label: 'Feedback', path: '/dashboard/feedback' },
+    { icon: User, label: 'Profile', path: '/dashboard/profile' }, // Link to user profile page
   ];
 
   const isActive = (path) =>
@@ -109,7 +110,7 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        <nav className="flex-1 px-4 py-6 space-y-2">
+        <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
           {navItems.map((item) => {
             const active = isActive(item.path);
             return (
