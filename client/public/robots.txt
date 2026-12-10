@@ -1,0 +1,5 @@
+
+User-agent: *
+Allow: /
+
+Sitemap: https://nexora.riseuptech.com.np/sitemap.xml
