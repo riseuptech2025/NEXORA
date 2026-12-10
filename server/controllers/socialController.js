@@ -1042,7 +1042,7 @@ exports.shareJob = async (req, res) => {
 // ============================================================
 exports.createStoryUploadSignature = async (req, res) => {
   try {
-    const { mediaType } = req.body;
+    const { mediaType } = req.body || {};
     if (!['image', 'video'].includes(mediaType)) {
       return res.status(400).json({ error: 'Media type must be image or video' });
     }
@@ -1069,7 +1069,7 @@ exports.createStoryUploadSignature = async (req, res) => {
 
 exports.createStory = async (req, res) => {
   try {
-    const { mediaUrl, mediaType } = req.body;
+    const { mediaUrl, mediaType } = req.body || {};
     if (!['image', 'video'].includes(mediaType)) {
       return res.status(400).json({ error: 'Media type must be image or video' });
     }
