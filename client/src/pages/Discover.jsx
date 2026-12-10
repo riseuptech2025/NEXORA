@@ -256,10 +256,8 @@ export default function Discover() {
       return;
     }
     setUploadingStory(true);
-    const formData = new FormData();
-    formData.append('media', storyFile);
     try {
-      const newStory = await api.createStory(formData, token);
+      const newStory = await api.uploadStoryMedia(storyFile, storyFileType, token);
       // Ensure author has profileImageUrl even if backend didn't return it
       const enriched = {
         ...newStory,

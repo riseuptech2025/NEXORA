@@ -18,15 +18,10 @@ cloudinary.config({
 });
 
 // ---------- helpers ----------
-function uploadBufferToCloudinary(buffer, folder, resourceType = 'auto') {
+function uploadBufferToCloudinary(buffer, folder) {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      {
-        resource_type: resourceType,
-        folder,
-        timeout: 120000,
-        chunk_size: 6 * 1024 * 1024,
-      },
+      { resource_type: 'auto', folder },
       (err, result) => (err ? reject(err) : resolve(result))
     );
     stream.end(buffer);
@@ -1045,19 +1040,66 @@ exports.shareJob = async (req, res) => {
 // ============================================================
 // STORIES
 // ============================================================
+exports.createStoryUploadSignature = async (req, res) => {
+  try {
+    const { mediaType } = req.body;
+    if (!['image', 'video'].includes(mediaType)) {
+      return res.status(400).json({ error: 'Media type must be image or video' });
+    }
+
+    const timestamp = Math.floor(Date.now() / 1000);
+    const folder = 'nexora_stories';
+    const signature = cloudinary.utils.api_sign_request(
+      { folder, timestamp },
+      process.env.CLOUDINARY_API_SECRET
+    );
+
+    return res.status(200).json({
+      apiKey: process.env.CLOUDINARY_API_KEY,
+      cloudName: process.env.CLOUDINARY_CLOUD_NAME,
+      folder,
+      signature,
+      timestamp,
+    });
+  } catch (err) {
+    console.error('createStoryUploadSignature error:', err);
+    return res.status(500).json({ error: 'Could not authorize story upload' });
+  }
+};
+
 exports.createStory = async (req, res) => {
   try {
-    if (!req.file) return res.status(400).json({ error: 'Media is required' });
-    const isVideo = req.file.mimetype.startsWith('video/');
-    const result = await uploadBufferToCloudinary(
-      req.file.buffer,
-      'nexora_stories',
-      isVideo ? 'video' : 'image'
-    );
+    const { mediaUrl, mediaType } = req.body;
+    if (!['image', 'video'].includes(mediaType)) {
+      return res.status(400).json({ error: 'Media type must be image or video' });
+    }
+
+    let parsedMediaUrl;
+    try {
+      parsedMediaUrl = new URL(mediaUrl);
+    } catch {
+      return res.status(400).json({ error: 'A valid media URL is required' });
+    }
+    const uploadPath = `/${process.env.CLOUDINARY_CLOUD_NAME}/${mediaType}/upload/`;
+    const uploadPathIndex = parsedMediaUrl.pathname.indexOf(uploadPath);
+    const uploadedAssetPath = uploadPathIndex === 0
+      ? parsedMediaUrl.pathname.slice(uploadPath.length)
+      : '';
+    const assetPathParts = uploadedAssetPath.split('/').filter(Boolean);
+    const hasStoryFolder = assetPathParts.includes('nexora_stories');
+    if (
+      parsedMediaUrl.protocol !== 'https:' ||
+      parsedMediaUrl.hostname !== 'res.cloudinary.com' ||
+      !hasStoryFolder ||
+      assetPathParts.at(-1) === 'nexora_stories'
+    ) {
+      return res.status(400).json({ error: 'Media URL must be a Cloudinary story upload' });
+    }
+
     const story = await Story.create({
       author: req.userId,
-      mediaUrl: result.secure_url,
-      mediaType: isVideo ? 'video' : 'image',
+      mediaUrl: parsedMediaUrl.toString(),
+      mediaType,
     });
     return res.status(201).json(story);
   } catch (err) {

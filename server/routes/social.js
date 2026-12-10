@@ -11,15 +11,6 @@ const upload = multer({
   },
 });
 
-const storyUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    const ok = /^(image|video)\//.test(file.mimetype);
-    cb(ok ? null : new Error('Only image or video files are allowed'), ok);
-  },
-});
-
 const socialController = require('../controllers/socialController');
 const businessController = require('../controllers/businessController');
 const searchController = require('../controllers/searchController');
@@ -84,21 +75,11 @@ router.post('/jobs/:id/comment', requireAuth, socialController.addJobComment);
 router.put('/jobs/:id/share', requireAuth, socialController.shareJob);
 
 // ---- stories ----
-router.post('/stories', requireAuth, storyUpload.single('media'), socialController.createStory);
+router.post('/stories/upload-signature', requireAuth, socialController.createStoryUploadSignature);
+router.post('/stories', requireAuth, socialController.createStory);
 router.get('/stories', requireAuth, socialController.getStories);
 router.get('/stories/user/:userId', requireAuth, socialController.getStoriesByUser);
 router.get('/stories/:id', requireAuth, socialController.getStoryById);
 router.put('/stories/:id/seen', requireAuth, socialController.markStorySeen);
-
-router.use((err, _req, res, _next) => {
-  if (err instanceof multer.MulterError) {
-    if (err.code === 'LIMIT_FILE_SIZE') {
-      return res.status(413).json({ error: 'Story file exceeds the 50 MB limit' });
-    }
-    return res.status(400).json({ error: err.message });
-  }
-  if (err) return res.status(400).json({ error: err.message || 'Upload failed' });
-  return res.status(500).json({ error: 'Upload failed' });
-});
 
 module.exports = router;

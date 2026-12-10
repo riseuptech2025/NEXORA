@@ -91,8 +91,39 @@ getMySavedPosts: (token) =>
   getStoryById: (id, token) => request(`/api/social/stories/${id}`, { token }),
   getNetwork: (token) => request('/api/social/network', { token }),
   updateProfile: (data, token) => request('/api/auth/update-profile', { method: 'PUT', body: data, token }),
-  createStory: (formData, token) =>
-    request('/api/social/stories', { method: 'POST', formData, token }),
+  createStoryUploadSignature: (mediaType, token) =>
+    request('/api/social/stories/upload-signature', {
+      method: 'POST',
+      body: { mediaType },
+      token,
+    }),
+  uploadStoryMedia: async (file, mediaType, token) => {
+    const uploadAuth = await api.createStoryUploadSignature(mediaType, token);
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('api_key', uploadAuth.apiKey);
+    formData.append('timestamp', String(uploadAuth.timestamp));
+    formData.append('folder', uploadAuth.folder);
+    formData.append('signature', uploadAuth.signature);
+
+    const response = await fetch(
+      `https://api.cloudinary.com/v1_1/${encodeURIComponent(uploadAuth.cloudName)}/${mediaType}/upload`,
+      { method: 'POST', body: formData }
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.error?.message || `Cloudinary upload failed (${response.status})`);
+    }
+    if (!result.secure_url) {
+      throw new Error('Cloudinary did not return a media URL');
+    }
+
+    return request('/api/social/stories', {
+      method: 'POST',
+      body: { mediaUrl: result.secure_url, mediaType },
+      token,
+    });
+  },
 
   updatePost: (postId, body, token) =>
     request(`/api/social/posts/${postId}`, { method: 'PATCH', body, token }),
