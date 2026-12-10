@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import CompanyCarousel from '../components/home/CompanyCarousel';
+import UpcomingEvents from '../components/home/UpcomingEvents';
 
 // Lazy-load RichTextContent — it pulls in a heavy HTML renderer
 const RichTextContent = lazy(() => import('../components/RichTextContent'));
@@ -16,6 +18,9 @@ const RichTextContent = lazy(() => import('../components/RichTextContent'));
 const APP_DOWNLOAD_URL =
   'https://github.com/ramanand00/Nexora-Android/releases/download/v1.0.1/nexora.1.apk';
 
+/* -------------------------------------------------------------------------- */
+/*                              MOTION VARIANTS                               */
+/* -------------------------------------------------------------------------- */
 const fadeInUp = {
   hidden: { opacity: 0, y: 20 },
   visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease: 'easeOut' } },
@@ -25,7 +30,10 @@ const staggerContainer = {
   visible: { opacity: 1, transition: { staggerChildren: 0.06 } },
 };
 
-/* Track the lg breakpoint (1024px) so we render exactly one layout */
+/* -------------------------------------------------------------------------- */
+/*                                   HOOKS                                    */
+/* -------------------------------------------------------------------------- */
+/** Track the lg breakpoint (1024px) so we render exactly one layout. */
 function useIsDesktop() {
   const [isDesktop, setIsDesktop] = useState(
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
@@ -40,21 +48,20 @@ function useIsDesktop() {
   return isDesktop;
 }
 
-/* -------------------------------------------------------------------------- */
-/*  Shared: instant avatar (uses AuthContext user first, then API override)   */
-/* -------------------------------------------------------------------------- */
+/** Resolve avatar source: API profile → auth user → dicebear fallback. */
 function useAvatarSrc(profileData, user, firstName) {
   const fallback = useMemo(
     () => `https://api.dicebear.com/7.x/avataaars/svg?seed=${firstName}`,
     [firstName]
   );
   const src =
-    profileData?.profileImageUrl ||
-    user?.profileImageUrl ||
-    fallback;
+    profileData?.profileImageUrl || user?.profileImageUrl || fallback;
   return { src, fallback };
 }
 
+/* -------------------------------------------------------------------------- */
+/*                              SHARED COMPONENTS                             */
+/* -------------------------------------------------------------------------- */
 function Avatar({ src, fallback, firstName, size = 40, onClick, ariaLabel, eager = true }) {
   const [current, setCurrent] = useState(src);
   useEffect(() => setCurrent(src), [src]);
@@ -82,6 +89,125 @@ function Avatar({ src, fallback, firstName, size = 40, onClick, ariaLabel, eager
   );
 }
 
+/** Section header used in both layouts (title + optional "View all"). */
+function SectionHeader({ icon: Icon, iconClass = 'text-gray-600', title, actionText, onAction }) {
+  return (
+    <div className="flex items-center justify-between mb-4">
+      <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+        {Icon && <Icon size={20} className={iconClass} aria-hidden="true" />}
+        {title}
+      </h2>
+      {actionText && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="text-[#0070CC] text-xs lg:text-sm font-semibold flex items-center gap-0.5 hover:underline"
+        >
+          {actionText} <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Loading skeleton for list items. */
+function ListSkeleton({ rows = 3, className = 'h-20' }) {
+  return (
+    <div className="space-y-3">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className={`${className} bg-gray-100 rounded-2xl animate-pulse`} />
+      ))}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              SUBCOMPONENTS                                 */
+/* -------------------------------------------------------------------------- */
+
+/** Company + Events block (used on BOTH mobile and desktop now). */
+function CompaniesAndEvents() {
+  return (
+    <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm">
+      <CompanyCarousel />
+      <UpcomingEvents />
+    </div>
+  );
+}
+
+/** Nexon AI CTA card. */
+function NexonAICard({ navigate, variant = 'dark' }) {
+  const dark = variant === 'dark';
+  return (
+    <motion.div
+      variants={fadeInUp}
+      className={
+        dark
+          ? 'bg-gradient-to-br from-[#031A4A] to-[#0055FF] rounded-2xl p-6 border border-white/10 shadow-lg relative overflow-hidden'
+          : 'bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-5 text-white'
+      }
+    >
+      {dark && (
+        <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full blur-xl -mr-5 -mt-5" />
+      )}
+      <Bot
+        size={dark ? 28 : 22}
+        className={dark ? 'text-white mb-3' : 'text-[#00A3FF] mb-2'}
+        aria-hidden="true"
+      />
+      <h2 className={dark ? 'font-bold text-lg mb-2 text-white' : 'font-bold text-sm mb-1'}>
+        {dark ? 'Nexon AI Assistant' : 'Ask Nexon AI'}
+      </h2>
+      <p className={dark ? 'text-xs text-blue-100 mb-4 leading-relaxed' : 'text-[11px] text-blue-100 leading-relaxed mb-3'}>
+        Need help writing a resume, preparing for interviews, or exploring ideas? Ask Nexon AI anything.
+      </p>
+      <button
+        type="button"
+        onClick={() => navigate('/nexon-ai')}
+        className={
+          dark
+            ? 'w-full bg-white text-[#031A4A] font-bold text-sm py-2.5 rounded-xl hover:bg-gray-100 transition flex justify-center items-center gap-2'
+            : 'w-full bg-white text-[#031A4A] font-bold text-xs py-2 rounded-lg hover:bg-gray-100 transition'
+        }
+      >
+        {dark && <Sparkles size={16} aria-hidden="true" />}
+        {dark ? 'Open Nexon AI' : 'Open Nexon AI'}
+      </button>
+    </motion.div>
+  );
+}
+
+/** Android APK download card. */
+function AppDownloadCard({ variant = 'light' }) {
+  const isBlue = variant === 'blue';
+  return (
+    <motion.div
+      variants={fadeInUp}
+      className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm"
+    >
+      <div className="w-10 h-10 rounded-xl bg-[#E6F0FF] flex items-center justify-center mb-3">
+        <Smartphone size={18} className="text-[#0055FF]" aria-hidden="true" />
+      </div>
+      <h3 className="font-bold text-sm text-gray-900 mb-1">Get the Nexora App</h3>
+      <p className="text-[11px] text-gray-500 leading-relaxed mb-3">
+        Install the Android app directly on your phone for a faster experience.
+      </p>
+      <a
+        href={APP_DOWNLOAD_URL}
+        download
+        rel="noopener noreferrer"
+        className={
+          isBlue
+            ? 'w-full flex items-center justify-center gap-1.5 bg-[#00A3FF] text-white font-bold text-xs py-2 rounded-lg hover:bg-blue-600 transition'
+            : 'w-full flex items-center justify-center gap-1.5 bg-[#031A4A] text-white font-bold text-xs py-2 rounded-lg hover:bg-[#003B99] transition'
+        }
+      >
+        <Download size={14} aria-hidden="true" /> Download APK
+      </a>
+    </motion.div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                    HOME                                    */
 /* -------------------------------------------------------------------------- */
@@ -102,26 +228,25 @@ export default function Home() {
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
 
-  // Simple per-page title for SEO / tab clarity
+  // Page title
   useEffect(() => {
     const prev = document.title;
     document.title = 'Nexora — Jobs, Business & AI Assistant';
     return () => { document.title = prev; };
   }, []);
 
+  // Data fetch
   useEffect(() => {
     let cancelled = false;
 
     const load = async () => {
       setLoading(true);
 
-      // Only fetch profile if AuthContext is missing fields this page needs
-      // (coins / followers / completeness fields). Saves one round-trip.
       const needsProfile =
         !!token && !!userId && (
           user?.coins == null ||
           user?.followers == null ||
-          !user?.skills // adjust to fields your AuthContext stores
+          !user?.skills
         );
 
       const results = await Promise.allSettled([
@@ -360,33 +485,25 @@ function MobileHome({
           ))}
         </motion.div>
 
+        {/* NEW: Companies + Upcoming Events — now visible on MOBILE too */}
+        <motion.div variants={fadeInUp}>
+          <CompaniesAndEvents />
+        </motion.div>
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
           {/* LEFT — Recommended jobs */}
           <section aria-labelledby="rec-jobs-heading" className="lg:col-span-2 space-y-6">
             <motion.div variants={fadeInUp}>
-              <div className="flex items-center justify-between mb-4">
-                <h2
-                  id="rec-jobs-heading"
-                  className="text-lg lg:text-xl font-bold text-gray-900 flex items-center gap-2"
-                >
-                  <Flame size={20} className="text-red-500 fill-red-500" />
-                  Recommended Jobs
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => navigate('/work')}
-                  className="text-[#0070CC] text-xs lg:text-sm font-semibold flex items-center gap-0.5 hover:underline"
-                >
-                  View All <ChevronRight size={16} />
-                </button>
-              </div>
+              <SectionHeader
+                icon={Flame}
+                iconClass="text-red-500 fill-red-500"
+                title="Recommended Jobs"
+                actionText="View All"
+                onAction={() => navigate('/work')}
+              />
 
               {loading ? (
-                <div className="space-y-3">
-                  {[1, 2, 3].map((i) => (
-                    <div key={i} className="h-20 bg-gray-100 rounded-2xl animate-pulse" />
-                  ))}
-                </div>
+                <ListSkeleton rows={3} className="h-20" />
               ) : recentJobs.length === 0 ? (
                 <div className="text-center py-10 bg-white rounded-2xl border border-gray-100">
                   <Briefcase size={28} className="text-gray-300 mx-auto mb-2" />
@@ -461,11 +578,7 @@ function MobileHome({
               </h3>
 
               {loading ? (
-                <div className="space-y-2">
-                  {[1, 2].map((i) => (
-                    <div key={i} className="h-10 bg-gray-100 rounded-xl animate-pulse" />
-                  ))}
-                </div>
+                <ListSkeleton rows={2} className="h-10" />
               ) : applications.length === 0 ? (
                 <p className="text-xs text-gray-500 italic py-2">
                   You haven&apos;t applied to any jobs yet.
@@ -511,45 +624,11 @@ function MobileHome({
               )}
             </motion.div>
 
-            <motion.div
-              variants={fadeInUp}
-              className="bg-gradient-to-br from-[#031A4A] to-[#003B99] rounded-2xl p-5 text-white"
-            >
-              <Bot size={22} className="text-[#00A3FF] mb-2" aria-hidden="true" />
-              <h3 className="font-bold text-sm mb-1">Ask Nexon AI</h3>
-              <p className="text-[11px] text-blue-100 leading-relaxed mb-3">
-                Need help writing a resume, preparing for interviews, or exploring ideas?
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate('/nexon-ai')}
-                className="w-full bg-white text-[#031A4A] font-bold text-xs py-2 rounded-lg hover:bg-gray-100 transition"
-              >
-                Open Nexon AI
-              </button>
-            </motion.div>
+            <NexonAICard navigate={navigate} variant="compact" />
 
-            <motion.div
-              variants={fadeInUp}
-              className="hidden lg:block bg-white rounded-2xl p-5 border border-gray-100 shadow-sm"
-            >
-              <div className="w-10 h-10 rounded-xl bg-[#E6F0FF] flex items-center justify-center mb-3">
-                <Smartphone size={18} className="text-[#0055FF]" aria-hidden="true" />
-              </div>
-              <h3 className="font-bold text-sm text-gray-900 mb-1">Get the Nexora App</h3>
-              <p className="text-[11px] text-gray-500 leading-relaxed mb-3">
-                Install the Android app directly on your phone for a faster experience.
-              </p>
-              <a
-                href={APP_DOWNLOAD_URL}
-                download
-                rel="noopener noreferrer"
-                className="w-full flex items-center justify-center gap-1.5 bg-[#031A4A] text-white font-bold text-xs py-2 rounded-lg hover:bg-[#003B99] transition"
-              >
-                <Download size={14} className="text-[#00A3FF]" aria-hidden="true" />
-                Download APK
-              </a>
-            </motion.div>
+            <div className="hidden lg:block">
+              <AppDownloadCard />
+            </div>
           </aside>
         </div>
       </motion.div>
@@ -574,9 +653,8 @@ function DesktopHome({
     []
   );
 
-  // Progress ring geometry
   const RING_R = 56;
-  const RING_C = Math.PI * RING_R; // half-circle
+  const RING_C = Math.PI * RING_R;
   const ringOffset = RING_C - (RING_C * profileComplete) / 100;
 
   return (
@@ -702,13 +780,7 @@ function DesktopHome({
           </h2>
 
           <div className="flex flex-col items-center mb-6">
-            <svg
-              width="128"
-              height="72"
-              viewBox="0 0 128 72"
-              aria-hidden="true"
-              className="mb-2"
-            >
+            <svg width="128" height="72" viewBox="0 0 128 72" aria-hidden="true" className="mb-2">
               <path
                 d={`M ${8} 64 A ${RING_R} ${RING_R} 0 0 1 ${8 + 2 * RING_R} 64`}
                 fill="none"
@@ -770,90 +842,9 @@ function DesktopHome({
 
       {/* THREE COLUMN LAYOUT */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* COLUMN 1: Trending Posts */}
-        <motion.section
-          variants={fadeInUp}
-          aria-labelledby="trending-heading"
-          className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm"
-        >
-          <div className="flex items-center justify-between mb-4">
-            <h2 id="trending-heading" className="font-bold flex items-center gap-2">
-              <Flame size={18} className="text-orange-500" aria-hidden="true" /> Trending Posts
-            </h2>
-            <button
-              type="button"
-              onClick={() => navigate('/home')}
-              className="text-[#0070CC] text-xs font-semibold hover:underline"
-            >
-              See All →
-            </button>
-          </div>
-          {loading ? (
-            <div className="space-y-3">
-              {[1, 2].map((i) => (
-                <div key={i} className="h-24 bg-gray-100 rounded-xl animate-pulse" />
-              ))}
-            </div>
-          ) : recentPosts.length === 0 ? (
-            <p className="text-sm text-gray-500 italic py-4">
-              No posts yet. Start following people!
-            </p>
-          ) : (
-            recentPosts.slice(0, 2).map((post) => (
-              <article
-                key={post._id}
-                className="mb-4 bg-gray-50 rounded-xl p-4 border border-gray-200"
-              >
-                <div className="flex items-center gap-2 mb-2">
-                  <img
-                    src={
-                      post.author?.profileImageUrl ||
-                      `https://api.dicebear.com/7.x/avataaars/svg?seed=${post.author?.name || 'user'}`
-                    }
-                    alt={`${post.author?.name || 'User'} avatar`}
-                    width={32}
-                    height={32}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-8 h-8 rounded-full bg-gray-200"
-                  />
-                  <div>
-                    <p className="text-xs font-bold">
-                      {post.author?.name} {post.author?.isVerified && '✓'}
-                    </p>
-                    <p className="text-[9px] text-gray-500">
-                      {new Date(post.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                </div>
-
-                <Suspense fallback={<div className="h-10 bg-gray-200 rounded animate-pulse mb-2" />}>
-                  <RichTextContent
-                    html={post.content}
-                    className="text-xs text-gray-600 line-clamp-3 mb-2"
-                  />
-                </Suspense>
-
-                {post.mediaUrl && (
-                  <img
-                    src={post.mediaUrl}
-                    alt="Post attachment"
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-32 object-cover rounded-lg mb-2"
-                  />
-                )}
-                <div className="flex items-center gap-4 text-[10px] text-gray-500 border-t border-gray-200 pt-2">
-                  <span className="flex items-center gap-1">
-                    <Heart size={12} aria-hidden="true" /> {post.likes?.length || 0}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <MessageSquare size={12} aria-hidden="true" /> {post.comments?.length || 0}
-                  </span>
-                </div>
-              </article>
-            ))
-          )}
+        {/* COLUMN 1: Companies + upcoming events */}
+        <motion.section variants={fadeInUp} className="lg:col-span-1">
+          <CompaniesAndEvents />
         </motion.section>
 
         {/* COLUMN 2: Top Opportunities */}
@@ -875,11 +866,7 @@ function DesktopHome({
             </button>
           </div>
           {loading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="h-14 bg-gray-100 rounded-xl animate-pulse" />
-              ))}
-            </div>
+            <ListSkeleton rows={3} className="h-14" />
           ) : recentJobs.length === 0 ? (
             <p className="text-sm text-gray-500 italic py-4">No jobs posted yet.</p>
           ) : (
@@ -928,47 +915,8 @@ function DesktopHome({
 
         {/* COLUMN 3: Right Sidebar */}
         <aside className="space-y-6" aria-label="Assistant and app">
-          <motion.div
-            variants={fadeInUp}
-            className="bg-gradient-to-br from-[#031A4A] to-[#0055FF] rounded-2xl p-6 border border-white/10 shadow-lg relative overflow-hidden"
-          >
-            <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full blur-xl -mr-5 -mt-5" />
-            <Bot size={28} className="text-white mb-3" aria-hidden="true" />
-            <h2 className="font-bold text-lg mb-2 text-white">Nexon AI Assistant</h2>
-            <p className="text-xs text-blue-100 mb-4 leading-relaxed">
-              Need help writing a resume, preparing for interviews, or exploring ideas? Ask Nexon
-              AI anything.
-            </p>
-            <button
-              type="button"
-              onClick={() => navigate('/nexon-ai')}
-              className="w-full bg-white text-[#031A4A] font-bold text-sm py-2.5 rounded-xl hover:bg-gray-100 transition flex justify-center items-center gap-2"
-            >
-              <Sparkles size={16} aria-hidden="true" /> Open Nexon AI
-            </button>
-          </motion.div>
-
-          <motion.div
-            variants={fadeInUp}
-            className="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm"
-          >
-            <div className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center mb-3">
-              <Smartphone size={20} className="text-[#00A3FF]" aria-hidden="true" />
-            </div>
-            <h2 className="font-bold text-sm mb-1">Get the Nexora App</h2>
-            <p className="text-[11px] text-gray-600 leading-relaxed mb-3">
-              Install the Android app directly on your phone for a faster experience.
-            </p>
-            <a
-              href={APP_DOWNLOAD_URL}
-              download
-              rel="noopener noreferrer"
-              className="w-full flex items-center justify-center gap-1.5 bg-[#00A3FF] text-white font-bold text-xs py-2 rounded-lg hover:bg-blue-600 transition"
-            >
-              <Download size={14} aria-hidden="true" />
-              Download APK
-            </a>
-          </motion.div>
+          <NexonAICard navigate={navigate} variant="dark" />
+          <AppDownloadCard variant="blue" />
         </aside>
       </div>
     </main>

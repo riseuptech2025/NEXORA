@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Heart, MessageCircle, Share2, Bookmark, Send, MoreHorizontal,
+  Flame, MessageCircle, Share2, Bookmark, Send, MoreHorizontal,
   ShieldCheck, Globe, Users, Lock, Loader2,
   Pencil, Trash2, X, Save,
   Maximize2,
@@ -13,6 +13,7 @@ import ShareSheet from './ShareSheet';
 import PostComments from './PostComments';
 import RichTextContent from './RichTextContent';
 import { getRichTextPlainText } from '../lib/richText';
+import PostLikersModal from './posts/PostLikersModal';
 
 const visibilityMeta = {
   public:     { icon: Globe,  label: 'Public',     color: 'text-green-600' },
@@ -70,6 +71,7 @@ export default function PostCard({
   const [shareOpen, setShareOpen]       = useState(false);
   const [loadingLike, setLoadingLike]   = useState(false);
   const [loadingSave, setLoadingSave]   = useState(false);
+  const [likersOpen, setLikersOpen] = useState(false);
 
   // ----- 3-dot menu state -----
   const [menuOpen, setMenuOpen]   = useState(false);
@@ -455,9 +457,18 @@ export default function PostCard({
       <div className="px-4 py-2 flex items-center justify-between text-[10px] text-gray-500 border-b border-gray-100">
         <div className="flex items-center gap-1">
           <span className="bg-[#00A3FF] text-white rounded-full w-4 h-4 flex items-center justify-center">
-            <Heart size={10} className="fill-white" />
+            <Flame size={10} className="fill-white" />
           </span>
-          <span className="ml-0.5 font-medium">{likes.length}</span>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              setLikersOpen(true);
+            }}
+            className="ml-0.5 font-medium hover:underline"
+          >
+            {likes.length}
+          </button>
         </div>
         <div className="flex gap-2 font-medium">
           <button
@@ -482,7 +493,7 @@ export default function PostCard({
             isLiked ? 'text-[#00A3FF] bg-blue-50' : 'text-gray-600 hover:bg-gray-50'
           }`}
         >
-          {isLiked ? <Heart size={16} className="fill-[#00A3FF]" /> : <Heart size={16} />}
+          {isLiked ? <Flame size={16} className="fill-[#00A3FF]" /> : <Flame size={16} />}
           {isLiked ? 'Liked' : 'Like'}
         </button>
 
@@ -576,6 +587,14 @@ export default function PostCard({
           />
         )}
       </AnimatePresence>
+
+      {likersOpen && (
+        <PostLikersModal
+          postId={post._id}
+          token={token}
+          onClose={() => setLikersOpen(false)}
+        />
+      )}
 
       {/* EDIT MODAL */}
       <AnimatePresence>

@@ -11,13 +11,27 @@ const upload = multer({
   },
 });
 
+const storyUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ok = /^(image|video)\//.test(file.mimetype);
+    cb(ok ? null : new Error('Only image or video files are allowed'), ok);
+  },
+});
+
 const socialController = require('../controllers/socialController');
 const businessController = require('../controllers/businessController');
+const searchController = require('../controllers/searchController');
 const { requireAuth } = require('../middleware/auth');
 const { optionalAuth } = require('../middleware/optionalAuth');
 
 // ---- specific routes FIRST ----
 router.get('/posts/saved/my', requireAuth, socialController.getMySavedPosts);
+router.get('/search', optionalAuth, searchController.unifiedSearch);
+router.get('/companies/trending', optionalAuth, socialController.getTrendingCompanies);
+router.get('/events/upcoming', optionalAuth, socialController.getUpcomingEvents);
+router.get('/posts/:id/likers', optionalAuth, socialController.getPostLikers);
 router.get('/applications/my', requireAuth, socialController.getMyApplications);
 router.get('/business/my', requireAuth, socialController.getMyBusiness);
 router.get('/business/dashboard', requireAuth, businessController.getBusinessDashboard);
@@ -43,6 +57,9 @@ router.put('/posts/:id/seen', requireAuth, socialController.markPostSeen);
 
 // ---- users / network ----
 router.post('/follow/:id', requireAuth, socialController.toggleFollow);
+router.get('/businesses', optionalAuth, socialController.getBusinesses);
+router.get('/business/:id/profile', optionalAuth, socialController.getBusinessProfile);
+router.post('/business/:id/follow', requireAuth, socialController.toggleBusinessFollow);
 router.get('/user/:id', optionalAuth, socialController.getUserProfile);
 router.get('/suggestions', requireAuth, socialController.getSuggestions);
 router.get('/network', requireAuth, socialController.getNetwork);
@@ -67,10 +84,21 @@ router.post('/jobs/:id/comment', requireAuth, socialController.addJobComment);
 router.put('/jobs/:id/share', requireAuth, socialController.shareJob);
 
 // ---- stories ----
-router.post('/stories', requireAuth, upload.single('media'), socialController.createStory);
+router.post('/stories', requireAuth, storyUpload.single('media'), socialController.createStory);
 router.get('/stories', requireAuth, socialController.getStories);
 router.get('/stories/user/:userId', requireAuth, socialController.getStoriesByUser);
 router.get('/stories/:id', requireAuth, socialController.getStoryById);
 router.put('/stories/:id/seen', requireAuth, socialController.markStorySeen);
+
+router.use((err, _req, res, _next) => {
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: 'Story file exceeds the 50 MB limit' });
+    }
+    return res.status(400).json({ error: err.message });
+  }
+  if (err) return res.status(400).json({ error: err.message || 'Upload failed' });
+  return res.status(500).json({ error: 'Upload failed' });
+});
 
 module.exports = router;

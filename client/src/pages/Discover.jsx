@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bell, MessageSquare, Plus, Image as ImageIcon,
-  Heart, MessageCircle, Share, Bookmark, CheckCircle2, Search, X,
+  MessageCircle, Share, Bookmark, CheckCircle2, Search, X,
   Home, Users, UserPlus, Send, Flame, Camera, Minimize2,
   Bold, Italic, Underline, List, ListOrdered, Link as LinkIcon, Heading2, Quote
 } from 'lucide-react';
@@ -14,6 +14,7 @@ import PostComments from '../components/PostComments';
 import StoryViewer from '../components/messages/StoryViewer';
 import RichTextContent from '../components/RichTextContent';
 import { getRichTextPlainText } from '../lib/richText';
+import UnifiedSearchResults from '../components/search/UnifiedSearchResults';
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } };
@@ -150,8 +151,9 @@ export default function Discover() {
       alert('Please select an image or video only.');
       return;
     }
-    if (isVideo && selected.size > 50 * 1024 * 1024) {
-      alert('Video must be under 50MB.');
+    if (selected.size > 50 * 1024 * 1024) {
+      const sizeMb = (selected.size / 1024 / 1024).toFixed(1);
+      alert(`File is too large (${sizeMb} MB). Maximum is 50 MB.`);
       return;
     }
 
@@ -248,6 +250,11 @@ export default function Discover() {
   const handleStoryUpload = async (e) => {
     e.preventDefault();
     if (!storyFile) return;
+    if (storyFile.size > 50 * 1024 * 1024) {
+      const sizeMb = (storyFile.size / 1024 / 1024).toFixed(1);
+      alert(`File is too large (${sizeMb} MB). Maximum is 50 MB.`);
+      return;
+    }
     setUploadingStory(true);
     const formData = new FormData();
     formData.append('media', storyFile);
@@ -264,7 +271,7 @@ export default function Discover() {
       resetStoryModal();
     } catch (err) {
       console.error(err);
-      alert('Failed to upload story');
+      alert(err.message || 'Failed to upload story');
     } finally { setUploadingStory(false); }
   };
 
@@ -429,31 +436,7 @@ export default function Discover() {
         {/* 🔹 STICKY SEARCH + TABS — pins to top while scrolling posts */}
         <div className="sticky top-0 z-40 -mx-4 lg:-mx-8 px-4 lg:px-8 pt-4 pb-3 bg-[#F4F7FE]/95 backdrop-blur-md">
           {/* SEARCH */}
-          <div className="relative mb-3">
-            <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
-              <Search size={18} className="text-gray-400" />
-            </div>
-            <input type="text" placeholder="Search users by name..." value={searchQuery} onChange={handleSearch} className="w-full bg-white text-gray-800 placeholder-gray-400 rounded-2xl pl-11 pr-10 py-3 text-sm font-medium outline-none shadow-sm border border-gray-200 focus:ring-2 focus:ring-[#00A3FF] transition" />
-            {searchQuery && (
-              <button onClick={() => { setSearchQuery(''); setSearchResults([]); }} className="absolute inset-y-0 right-4 flex items-center text-gray-400 hover:text-red-500"><X size={16} /></button>
-            )}
-            <AnimatePresence>
-              {searchQuery.trim().length > 0 && (
-                <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="absolute top-full left-0 w-full mt-2 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden z-50 max-h-60 overflow-y-auto">
-                  {isSearching ? (<div className="p-4 text-center text-sm text-gray-500">Searching...</div>) : searchResults.length > 0 ? (
-                    searchResults.map((u) => (
-                      <div key={u._id} onClick={() => navigate(`/profile/${u._id}`)} className="flex items-center gap-3 p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-50 last:border-0">
-                        <img src={getUserAvatar(u)} alt={u.name} className="w-10 h-10 rounded-full bg-blue-50 object-cover" />
-                        <div><h4 className="text-sm font-bold text-gray-900">{u.name}</h4><p className="text-xs text-gray-500">{u.occupation || 'Nexora Member'}</p></div>
-                      </div>
-                    ))
-                  ) : !token ? (
-                    <button onClick={() => navigate('/login', { state: { from: '/discover' } })} className="w-full p-4 text-center text-sm text-[#0055FF] hover:bg-gray-50">Log in to search users.</button>
-                  ) : (<div className="p-4 text-center text-sm text-gray-500">No users found.</div>)}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          <UnifiedSearchResults />
 
           {/* TABS */}
           <div className="bg-white rounded-full p-1.5 flex justify-between items-center shadow-sm border border-gray-100">
@@ -671,7 +654,7 @@ export default function Discover() {
               <div className="border-t border-gray-100 p-3 bg-gray-50">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex gap-4">
-                    <button onClick={() => isGuest ? navigate('/login', { state: { from: '/discover' } }) : handleLike(selectedPost._id)} disabled={isLiking[selectedPost._id]} className={`flex items-center gap-1 text-sm font-bold transition disabled:opacity-50 ${selectedPost.likes?.includes(user.id) ? 'text-[#00A3FF]' : 'text-gray-600'}`}><Heart size={20} className={selectedPost.likes?.includes(user.id) ? 'fill-[#00A3FF]' : ''} /> {selectedPost.likes?.length || 0}</button>
+                    <button onClick={() => isGuest ? navigate('/login', { state: { from: '/discover' } }) : handleLike(selectedPost._id)} disabled={isLiking[selectedPost._id]} className={`flex items-center gap-1 text-sm font-bold transition disabled:opacity-50 ${selectedPost.likes?.includes(user.id) ? 'text-[#00A3FF]' : 'text-gray-600'}`}><Flame size={20} className={selectedPost.likes?.includes(user.id) ? 'fill-[#00A3FF]' : ''} /> {selectedPost.likes?.length || 0}</button>
                     <button className="flex items-center gap-1 text-sm font-bold text-gray-600"><MessageCircle size={20} /> {selectedPost.comments?.length || 0}</button>
                     <button onClick={() => isGuest ? navigate('/login', { state: { from: '/discover' } }) : handleShare(selectedPost._id, null, true)} className="flex items-center gap-1 text-sm font-bold text-gray-600"><Share size={20} /> {selectedPost.shares || 0}</button>
                   </div>

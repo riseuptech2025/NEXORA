@@ -196,17 +196,27 @@ export default function PostComments({
                   : ''
               }`}
             >
-              <img
-                src={getAvatar(comment.user)}
-                alt=""
-                className="w-8 h-8 rounded-full object-cover shrink-0"
-              />
+              <button
+                type="button"
+                onClick={() => commentAuthorId && navigate(`/profile/${commentAuthorId}`)}
+                className="shrink-0 rounded-full"
+              >
+                <img
+                  src={getAvatar(comment.user)}
+                  alt=""
+                  className="w-8 h-8 rounded-full object-cover shrink-0"
+                />
+              </button>
               <div className="min-w-0 flex-1">
                 <div className="bg-gray-50 rounded-xl rounded-tl-none px-3 py-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-gray-900 truncate">
+                    <button
+                      type="button"
+                      onClick={() => commentAuthorId && navigate(`/profile/${commentAuthorId}`)}
+                      className="text-xs font-bold text-gray-900 truncate hover:underline"
+                    >
                       {comment.user?.name || 'User'}
-                    </p>
+                    </button>
                     <time className="text-[10px] text-gray-400 shrink-0">
                       {formatDate(comment.createdAt)}
                     </time>
@@ -278,16 +288,26 @@ export default function PostComments({
                               : ''
                           }`}
                         >
-                          <img
-                            src={getAvatar(reply.user)}
-                            alt=""
-                            className="w-6 h-6 rounded-full object-cover shrink-0"
-                          />
+                          <button
+                            type="button"
+                            onClick={() => getId(reply.user) && navigate(`/profile/${getId(reply.user)}`)}
+                            className="shrink-0 rounded-full"
+                          >
+                            <img
+                              src={getAvatar(reply.user)}
+                              alt=""
+                              className="w-6 h-6 rounded-full object-cover shrink-0"
+                            />
+                          </button>
                           <div className="min-w-0 flex-1 bg-blue-50/60 rounded-lg px-2.5 py-1.5">
                             <div className="flex items-center justify-between gap-2">
-                              <p className="text-[11px] font-bold text-gray-800 truncate">
+                              <button
+                                type="button"
+                                onClick={() => getId(reply.user) && navigate(`/profile/${getId(reply.user)}`)}
+                                className="text-[11px] font-bold text-gray-800 truncate hover:underline"
+                              >
                                 {reply.user?.name || 'User'}
-                              </p>
+                              </button>
                               <time className="text-[9px] text-gray-400 shrink-0">
                                 {formatDate(reply.createdAt)}
                               </time>

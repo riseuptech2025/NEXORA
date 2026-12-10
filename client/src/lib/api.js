@@ -121,4 +121,45 @@ getMySavedPosts: (token) =>
   // Stories
   markStorySeen: (storyId, token) =>
     request(`/api/social/stories/${storyId}/seen`, { method: 'PUT', token }),
+
+  unifiedSearch: (q, token) =>
+    request(`/api/social/search?q=${encodeURIComponent(q || '')}`, { token }),
+  getPostLikers: (postId, token) =>
+    request(`/api/social/posts/${postId}/likers`, { token }),
+  getTrendingCompanies: (token) =>
+    request('/api/social/companies/trending', { token }),
+  getUpcomingEvents: (token) =>
+    request('/api/social/events/upcoming', { token }),
+
+  // Events
+  getPublicEvents: (params = {}, token) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/api/events${query ? `?${query}` : ''}`, { token });
+  },
+  getEvent: (id, token) => request(`/api/events/${id}`, { token }),
+  createEvent: (data, token) => request('/api/events', { method: 'POST', body: data, token }),
+  updateEvent: (id, data, token) => request(`/api/events/${id}`, { method: 'PUT', body: data, token }),
+  deleteEvent: (id, token) => request(`/api/events/${id}`, { method: 'DELETE', token }),
+  getMyEvents: (token) => request('/api/events/my/list', { token }),
+  registerForEvent: (id, data, token) => request(`/api/events/${id}/register`, { method: 'POST', body: data, token }),
+  getEventRegistrations: (id, token) => request(`/api/events/${id}/registrations`, { token }),
+  updateRegistrationStatus: (id, regId, status, token) =>
+    request(`/api/events/${id}/registrations/${regId}`, { method: 'PUT', body: { status }, token }),
+  searchJudges: (q, token) =>
+    request(`/api/events/judges/search?q=${encodeURIComponent(q || '')}`, { token }),
+  inviteJudge: (eventId, judgeId, token) =>
+    request(`/api/events/${eventId}/judges/${judgeId}/invite`, { method: 'POST', token }),
+  respondToJudgeInvite: (eventId, accept, token) =>
+    request(`/api/events/${eventId}/judge-response`, { method: 'POST', body: { accept }, token }),
+  submitScore: (eventId, data, token) =>
+    request(`/api/events/${eventId}/scores`, { method: 'POST', body: data, token }),
+  getEventScores: (eventId, token) => request(`/api/events/${eventId}/scores`, { token }),
+  getResults: (eventId, token) => request(`/api/events/${eventId}/results`, { token }),
+  publishResults: (eventId, token) => request(`/api/events/${eventId}/publish-results`, { method: 'POST', token }),
+
+  getBusinesses: (q, token) =>
+    request(`/api/social/businesses?q=${encodeURIComponent(q || '')}`, { token }),
+  getBusinessProfile: (id, token) => request(`/api/social/business/${id}/profile`, { token }),
+  toggleBusinessFollow: (id, token) =>
+    request(`/api/social/business/${id}/follow`, { method: 'POST', token }),
 };

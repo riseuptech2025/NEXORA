@@ -33,6 +33,11 @@ const Premium       = lazy(() => import('./pages/Premium'));
 const PostDetails   = lazy(() => import('./pages/PostDetails'));
 const Terms = lazy(() => import('./pages/Terms'));
 const CompleteProfile = lazy(() => import('./pages/CompleteProfile'));
+const EventList = lazy(() => import('./pages/events/EventList'));
+const EventDetail = lazy(() => import('./pages/events/EventDetail'));
+const ManageEvent = lazy(() => import('./pages/events/ManageEvent'));
+const CompanyProfile = lazy(() => import('./pages/CompanyProfile'));
+const Companies = lazy(() => import('./pages/Companies'));
 function PageLoader() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-white">
@@ -54,6 +59,10 @@ function AppRoutes() {
           <Route path="/home" element={<Home />} />
           <Route path="/discover" element={<Discover />} />
           <Route path="/work" element={<Work />} />
+          <Route path="/events" element={<EventList />} />
+          <Route path="/events/:id" element={<EventDetail />} />
+          <Route path="/company/:id" element={<CompanyProfile />} />
+          <Route path="/companies" element={<Companies />} />
         </Route>
 
         <Route path="/job/:id" element={<JobDetails />} />
@@ -78,6 +87,7 @@ function AppRoutes() {
           <Route path="/messages/:userId" element={<ChatDetail />} />
           <Route path="/submit-feedback" element={<SubmitFeedback />} />
           <Route path="/nexon-ai" element={<NexonAI />} />
+          <Route path="/events/:id/manage" element={<ManageEvent />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

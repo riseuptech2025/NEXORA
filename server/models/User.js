@@ -38,12 +38,13 @@ const userSchema = new mongoose.Schema(
     notifications: [{
   type: {
     type: String,
-    enum: ['follow', 'like', 'comment', 'share', 'suggestion', 'system', 'feedback'],
+    enum: ['follow', 'like', 'comment', 'share', 'suggestion', 'system', 'feedback', 'event_judge_invite', 'event_judge_accepted', 'event_judge_declined', 'event_result'],
   },
   sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   message: String,
-  targetType: { type: String, enum: ['post', 'profile', 'job'] },
+  targetType: { type: String, enum: ['post', 'profile', 'job', 'event'] },
   targetId: { type: mongoose.Schema.Types.ObjectId },
+  eventId: { type: mongoose.Schema.Types.ObjectId, ref: 'Event' },
   commentId: { type: mongoose.Schema.Types.ObjectId },
   replyId: { type: mongoose.Schema.Types.ObjectId },
   isRead: { type: Boolean, default: false },

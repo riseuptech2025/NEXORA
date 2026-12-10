@@ -78,6 +78,7 @@ app.use('/api/auth', authLimiter, require('./routes/auth'));
 app.use('/api/chat', require('./routes/chat'));
 app.use('/api/social', require('./routes/social'));
 app.use('/api/feedback', require('./routes/feedback'));
+app.use('/api/events', require('./routes/events'));
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 

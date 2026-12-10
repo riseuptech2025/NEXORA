@@ -6,6 +6,7 @@ const Application = require('../models/Application');
 const Business = require('../models/Business');
 const Story = require('../models/Story');
 const Job = require('../models/Job');
+const Event = require('../models/Event');
 const cloudinary = require('cloudinary').v2;
 const { includesId, removeId } = require('../utils/arrayHelpers');
 const { orderFeed, stripViewers } = require('../utils/feedOrder');
@@ -17,10 +18,15 @@ cloudinary.config({
 });
 
 // ---------- helpers ----------
-function uploadBufferToCloudinary(buffer, folder) {
+function uploadBufferToCloudinary(buffer, folder, resourceType = 'auto') {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { resource_type: 'auto', folder },
+      {
+        resource_type: resourceType,
+        folder,
+        timeout: 120000,
+        chunk_size: 6 * 1024 * 1024,
+      },
       (err, result) => (err ? reject(err) : resolve(result))
     );
     stream.end(buffer);
@@ -551,6 +557,60 @@ exports.markPostSeen = async (req, res) => {
   }
 };
 
+exports.getPostLikers = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid post id' });
+    }
+    const post = await Post.findById(req.params.id)
+      .populate('likes', 'name profileImageUrl occupation')
+      .select('likes');
+    if (!post) return res.status(404).json({ error: 'Post not found' });
+    res.json(post.likes || []);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.getTrendingCompanies = async (req, res) => {
+  try {
+    const companies = await Business.aggregate([
+      { $match: { status: { $in: ['Verified', 'Pending'] } } },
+      { $addFields: { followerCount: { $size: { $ifNull: ['$followers', []] } } } },
+      { $sort: { followerCount: -1, createdAt: -1 } },
+      { $limit: 12 },
+      {
+        $project: {
+          brandName: 1,
+          legalName: 1,
+          logoUrl: 1,
+          businessCategory: 1,
+          description: 1,
+          followerCount: 1,
+        },
+      },
+    ]);
+    res.json(companies);
+  } catch (err) {
+    console.error('getTrendingCompanies error:', err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.getUpcomingEvents = async (req, res) => {
+  try {
+    const events = await Event.find({ status: 'Published' })
+      .populate('business', 'brandName logoUrl')
+      .sort({ eventStart: 1 })
+      .limit(10)
+      .lean();
+    res.json(events);
+  } catch (err) {
+    console.error('getUpcomingEvents error:', err);
+    res.status(500).json({ error: err.message });
+  }
+};
+
 exports.toggleLike = async (req, res) => {
   try {
     const post = await Post.findById(req.params.id);
@@ -988,15 +1048,21 @@ exports.shareJob = async (req, res) => {
 exports.createStory = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Media is required' });
-    const result = await uploadBufferToCloudinary(req.file.buffer, 'nexora_stories');
+    const isVideo = req.file.mimetype.startsWith('video/');
+    const result = await uploadBufferToCloudinary(
+      req.file.buffer,
+      'nexora_stories',
+      isVideo ? 'video' : 'image'
+    );
     const story = await Story.create({
       author: req.userId,
       mediaUrl: result.secure_url,
-      mediaType: result.resource_type === 'video' ? 'video' : 'image',
+      mediaType: isVideo ? 'video' : 'image',
     });
     return res.status(201).json(story);
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    console.error('createStory error:', err);
+    return res.status(500).json({ error: err.message || 'Story upload failed' });
   }
 };
 
@@ -1081,6 +1147,55 @@ exports.getStoriesByUser = async (req, res) => {
 // ============================================================
 // BUSINESS
 // ============================================================
+exports.getBusinesses = async (req, res) => {
+  try {
+    const filter = { status: 'Verified' };
+    if (req.query.q) {
+      const escaped = String(req.query.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.$or = [
+        { brandName: { $regex: escaped, $options: 'i' } },
+        { legalName: { $regex: escaped, $options: 'i' } },
+      ];
+    }
+    const businesses = await Business.find(filter)
+      .select('brandName legalName logoUrl businessCategory fullAddress followers')
+      .limit(50);
+    res.json(businesses);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.getBusinessProfile = async (req, res) => {
+  try {
+    const business = await Business.findById(req.params.id);
+    if (!business) return res.status(404).json({ error: 'Business not found' });
+    res.json({
+      ...business.toObject(),
+      isFollowing: req.userId ? (business.followers || []).some((id) => String(id) === String(req.userId)) : false,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.toggleBusinessFollow = async (req, res) => {
+  try {
+    const business = await Business.findById(req.params.id);
+    if (!business) return res.status(404).json({ error: 'Business not found' });
+    const isFollowing = (business.followers || []).some((id) => String(id) === String(req.userId));
+    if (isFollowing) {
+      business.followers = business.followers.filter((id) => String(id) !== String(req.userId));
+    } else {
+      business.followers.push(req.userId);
+    }
+    await business.save();
+    res.json({ success: true, isFollowing: !isFollowing });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
 exports.getMyBusiness = async (req, res) => {
   try {
     const business = await Business.findOne({ owner: req.userId });

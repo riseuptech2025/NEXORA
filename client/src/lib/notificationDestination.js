@@ -1,6 +1,22 @@
 const getId = (value) => String(value?._id || value?.id || value || '');
 
 export function getNotificationDestination(notification) {
+  if (!notification) return null;
+
+  if (notification.targetType === 'event' || notification.type?.startsWith('event_')) {
+    const eventId =
+      getId(notification.eventId) ||
+      getId(notification.targetId);
+    if (!eventId) return null;
+    if (notification.type === 'event_judge_invite') {
+      return `/events/${encodeURIComponent(eventId)}?judgeInvite=1`;
+    }
+    if (notification.type === 'event_result') {
+      return `/events/${encodeURIComponent(eventId)}#results`;
+    }
+    return `/events/${encodeURIComponent(eventId)}`;
+  }
+
   const targetId = getId(notification.targetId);
 
   if (notification.targetType === 'profile') {

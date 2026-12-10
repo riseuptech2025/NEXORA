@@ -142,25 +142,31 @@ export default function ChatDetail() {
         </button>
         {other && (
           <>
-            <img
-              src={
-                other.profileImageUrl ||
-                `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(other.name)}`
-              }
-              alt={other.name}
-              className="w-9 h-9 rounded-full border border-gray-200"
-            />
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-gray-900 truncate flex items-center gap-1">
-                {other.name}
-                {other.email === 'system@nexora.app' && (
-                  <ShieldCheck size={12} className="text-[#00A3FF] fill-[#00A3FF]/20" />
-                )}
-              </p>
-              <p className="text-[10px] text-gray-500 truncate">
-                {other.occupation || 'Member'}
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => navigate(`/profile/${other._id}`)}
+              className="flex items-center gap-3 min-w-0 text-left"
+            >
+              <img
+                src={
+                  other.profileImageUrl ||
+                  `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(other.name)}`
+                }
+                alt={other.name}
+                className="w-9 h-9 rounded-full border border-gray-200"
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-gray-900 truncate flex items-center gap-1">
+                  {other.name}
+                  {other.email === 'system@nexora.app' && (
+                    <ShieldCheck size={12} className="text-[#00A3FF] fill-[#00A3FF]/20" />
+                  )}
+                </p>
+                <p className="text-[10px] text-gray-500 truncate">
+                  {other.occupation || 'Member'}
+                </p>
+              </div>
+            </button>
           </>
         )}
       </div>

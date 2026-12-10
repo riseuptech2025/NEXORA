@@ -14,7 +14,7 @@ const iconFor = (type) => {
   }
 };
 
-function NotifRow({ n, onOpen }) {
+function NotifRow({ n, onOpen, navigate }) {
   const destination = getNotificationDestination(n);
   const content = (
     <>
@@ -23,7 +23,16 @@ function NotifRow({ n, onOpen }) {
       </div>
       <div className="min-w-0">
         <p className="text-sm text-gray-800 break-words">
-          <strong className="font-bold">{n.sender?.name || 'Someone'}</strong>{' '}
+          <strong
+            role="link"
+            onClick={(event) => {
+              event.stopPropagation();
+              if (n.sender?._id) navigate(`/profile/${n.sender._id}`);
+            }}
+            className="font-bold hover:underline"
+          >
+            {n.sender?.name || 'Someone'}
+          </strong>{' '}
           {(n.message || '').replace(n.sender?.name || '', '').trim()}
         </p>
         <span className="text-[10px] text-gray-400 mt-1 block">
@@ -102,6 +111,7 @@ export default function Notifications() {
                       key={n._id || i}
                       n={n}
                       onOpen={() => navigate(getNotificationDestination(n))}
+                      navigate={navigate}
                     />
                   ))}
                 </div>
@@ -121,6 +131,7 @@ export default function Notifications() {
                       key={n._id || i}
                       n={n}
                       onOpen={() => navigate(getNotificationDestination(n))}
+                      navigate={navigate}
                     />
                   ))}
                 </div>

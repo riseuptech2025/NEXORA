@@ -6,10 +6,11 @@ import {
   Plus, CheckCircle, XCircle, Clock, MapPin, Globe, Mail, Phone,
   ExternalLink, ShieldCheck, FileText, Crown, Settings, Bell,
   Calendar, UserCheck, TrendingUp, Image as ImageIcon, Upload, Loader2,
-  RefreshCw, AlertCircle
+  RefreshCw, AlertCircle, CalendarDays
 } from 'lucide-react';
 import { api } from '../lib/api';
 import BusinessForm from '../components/BusinessForm';
+import EventCreateWizard from '../components/events/EventCreateWizard';
 
 const fadeInUp = { hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0, transition: { duration: 0.4 } } };
 const staggerContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.08 } } };
@@ -20,6 +21,8 @@ export default function Business() {
   const [loading, setLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState(null);
   const [activeTab, setActiveTab] = useState('Overview');
+  const [events, setEvents] = useState([]);
+  const [showEventWizard, setShowEventWizard] = useState(false);
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
@@ -44,6 +47,7 @@ export default function Business() {
       if (res.hasBusiness) {
         const dashRes = await api.getBusinessDashboard(token);
         setDashboardData(dashRes);
+        try { setEvents(await api.getMyEvents(token)); } catch { setEvents([]); }
       } else {
         setDashboardData(null);
       }
@@ -219,6 +223,7 @@ export default function Business() {
     { id: 'Overview', icon: LayoutDashboard, label: 'Dashboard' },
     { id: 'Profile', icon: Building2, label: 'Company Profile' },
     { id: 'Jobs', icon: Briefcase, label: 'Jobs & Internships' },
+    { id: 'Events', icon: CalendarDays, label: 'Events' },
     { id: 'Applicants', icon: Users, label: 'Applicants' },
   ];
 
@@ -590,6 +595,42 @@ export default function Business() {
               </motion.div>
             )}
 
+            {/* ================= EVENTS ================= */}
+            {activeTab === 'Events' && (
+              <motion.div variants={fadeInUp} className="space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+                  <h2 className="text-base sm:text-lg font-bold text-gray-900 flex items-center gap-2">
+                    <span className="w-1.5 h-5 bg-[#00A3FF] rounded-full block"></span> Events
+                  </h2>
+                  <button
+                    onClick={() => setShowEventWizard(true)}
+                    className="bg-[#00A3FF] text-white px-4 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2"
+                  >
+                    <Plus size={16} /> Create Event
+                  </button>
+                </div>
+                {events.length === 0 ? (
+                  <div className="bg-white rounded-2xl p-8 text-center text-gray-400 border border-gray-100">
+                    No events created yet.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {events.map((event) => (
+                      <button
+                        key={event._id}
+                        onClick={() => navigate(`/events/${event._id}/manage`)}
+                        className="bg-white rounded-2xl p-4 border border-gray-100 text-left hover:shadow-md transition"
+                      >
+                        <p className="text-[10px] font-bold uppercase text-[#00A3FF]">{event.eventType}</p>
+                        <h3 className="font-bold text-gray-900 mt-1">{event.title}</h3>
+                        <p className="text-xs text-gray-500 mt-2">{event.status} • {event.eventStart ? new Date(event.eventStart).toLocaleDateString() : 'Date not set'}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            )}
+
             {/* ================= JOBS & INTERNSHIPS ================= */}
             {activeTab === 'Jobs' && (
               <motion.div variants={fadeInUp} className="space-y-4">
@@ -942,6 +983,14 @@ export default function Business() {
             </form>
           </motion.div>
         </div>
+      )}
+      {showEventWizard && (
+        <EventCreateWizard
+          onClose={() => setShowEventWizard(false)}
+          onCreated={async () => {
+            try { setEvents(await api.getMyEvents(token)); } catch { /* keep existing list */ }
+          }}
+        />
       )}
     </div>
   );

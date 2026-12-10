@@ -15,29 +15,45 @@ const iconFor = (type) => {
   }
 };
 
-function NotificationPreview({ notification, onClick }) {
+function NotificationPreview({ notification, onClick, navigate, onClose }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={!onClick}
+    <div
       className={`w-full flex items-start gap-2 py-1.5 border-b border-gray-50 last:border-0 text-left ${
         onClick ? 'hover:bg-blue-50/60 cursor-pointer' : 'cursor-default'
-      } disabled:opacity-100`}
+      }`}
     >
-      <div className="w-7 h-7 rounded-full bg-gray-50 flex items-center justify-center shrink-0 border border-gray-100">
+      <button
+        type="button"
+        onClick={() => {
+          if (!notification.sender?._id) return;
+          onClose();
+          navigate(`/profile/${notification.sender._id}`);
+        }}
+        className="w-7 h-7 rounded-full bg-gray-50 flex items-center justify-center shrink-0 border border-gray-100"
+      >
         {iconFor(notification.type)}
-      </div>
-      <div className="min-w-0">
+      </button>
+      <button type="button" onClick={onClick} disabled={!onClick} className="min-w-0 text-left disabled:opacity-100">
         <p className="text-[11px] text-gray-800 truncate">
-          <b>{notification.sender?.name || 'Someone'}</b>{' '}
+          <b
+            role="link"
+            onClick={(event) => {
+              event.stopPropagation();
+              if (!notification.sender?._id) return;
+              onClose();
+              navigate(`/profile/${notification.sender._id}`);
+            }}
+            className="hover:underline"
+          >
+            {notification.sender?.name || 'Someone'}
+          </b>{' '}
           {(notification.message || '').replace(notification.sender?.name || '', '').trim()}
         </p>
         <span className="text-[9px] text-gray-400">
           {new Date(notification.createdAt).toLocaleString()}
         </span>
-      </div>
-    </button>
+      </button>
+    </div>
   );
 }
 
@@ -101,6 +117,8 @@ export default function NotificationsDropdown({ token, onClose }) {
                     key={n._id || i}
                     notification={n}
                     onClick={openNotification(n)}
+                    navigate={navigate}
+                    onClose={onClose}
                   />
                 ))
               )}
@@ -118,6 +136,8 @@ export default function NotificationsDropdown({ token, onClose }) {
                     key={n._id || i}
                     notification={n}
                     onClick={openNotification(n)}
+                    navigate={navigate}
+                    onClose={onClose}
                   />
                 ))
               )}
