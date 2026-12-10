@@ -228,8 +228,7 @@ export default function Wallet() {
               
               <div className="text-right">
                 <p className="text-blue-200/60 text-[7px] uppercase tracking-[0.25em] mb-1 font-semibold">Referral Code</p>
-                {/* <p className="text-[#00C2FF] font-mono font-bold text-[13px] tracking-[0.15em]">{referralCode}</p> */}
-                <p className="text-[#00C2FF] font-mono font-bold text-[13px] tracking-[0.15em]">Code will appear after official launch</p>
+                <p className="text-[#00C2FF] font-mono font-bold text-[13px] tracking-[0.15em]">{referralCode}</p>
               </div>
             </div>
           </div>
@@ -240,7 +239,7 @@ export default function Wallet() {
 
         {/* ===== QUICK ACTIONS ===== */}
         <motion.div variants={fadeInUp} className="grid grid-cols-3 gap-3">
-          {/* <button 
+          <button 
             onClick={handleCopy}
             className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-2 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.97] transition-all group"
           >
@@ -250,21 +249,21 @@ export default function Wallet() {
             <span className="text-[11px] font-bold text-gray-800 text-center leading-tight">
               {copied ? 'Copied!' : 'Copy Code'}
             </span>
-          </button> */}
+          </button>
 
-          {/* <button className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-2 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.97] transition-all group">
+          <button className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-2 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.97] transition-all group">
             <div className="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center group-hover:bg-purple-100 transition-colors">
               <Share2 size={20} />
             </div>
             <span className="text-[11px] font-bold text-gray-800 text-center leading-tight">Share Link</span>
-          </button> */}
+          </button>
 
-          {/* <button className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-2 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.97] transition-all group">
+          <button className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-2 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.97] transition-all group">
             <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:bg-amber-100 transition-colors">
               <Zap size={20} />
             </div>
             <span className="text-[11px] font-bold text-gray-800 text-center leading-tight">Withdraw</span>
-          </button> */}
+          </button>
         </motion.div>
 
         {/* ===== STATS BAR ===== */}

@@ -498,10 +498,9 @@ export default function Profile() {
                     <h3 className="font-bold text-base mb-1 relative z-10">Invite Friends</h3>
                     <p className="text-blue-200 text-xs mb-4 relative z-10">Share your code and earn 5 coins per friend.</p>
                     <div className="bg-white/10 border border-white/20 rounded-xl p-3 flex items-center justify-between relative z-10">
-                      <span className="font-mono text-xs sm:text-sm tracking-widest font-bold uppercase truncate">Code will appear after official launch</span>
 
-                      {/* <span className="font-mono text-xs sm:text-sm tracking-widest font-bold uppercase truncate">{profile.referralCode}</span>
-                      <button onClick={() => { navigator.clipboard.writeText(profile.referralCode); alert('Code copied!'); }} className="bg-white text-[#031A4A] text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-gray-100 transition shrink-0 ml-2">Copy</button> */}
+                      <span className="font-mono text-xs sm:text-sm tracking-widest font-bold uppercase truncate">{profile.referralCode}</span>
+                      <button onClick={() => { navigator.clipboard.writeText(profile.referralCode); alert('Code copied!'); }} className="bg-white text-[#031A4A] text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-gray-100 transition shrink-0 ml-2">Copy</button>
                     </div>
                   </motion.div>
 
