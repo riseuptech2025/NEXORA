@@ -1,43 +1,33 @@
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 
-<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-
-    <!-- Main Homepage -->
     <url>
         <loc>https://nexora.riseuptech.com.np/</loc>
     </url>
 
-    <!-- Platform Discovery -->
     <url>
         <loc>https://nexora.riseuptech.com.np/discover</loc>
     </url>
 
-    <!-- Nexon AI -->
     <url>
         <loc>https://nexora.riseuptech.com.np/nexon-ai</loc>
     </url>
 
-    <!-- Work Opportunities -->
     <url>
         <loc>https://nexora.riseuptech.com.np/work</loc>
     </url>
 
-    <!-- Business -->
     <url>
         <loc>https://nexora.riseuptech.com.np/business</loc>
     </url>
 
-    <!-- Packages -->
     <url>
         <loc>https://nexora.riseuptech.com.np/packages</loc>
     </url>
 
-    <!-- User Guide -->
     <url>
         <loc>https://nexora.riseuptech.com.np/userguide</loc>
     </url>
 
-    <!-- Legal and Policy Pages -->
     <url>
         <loc>https://nexora.riseuptech.com.np/UserGuide/terms-and-conditions</loc>
     </url>
