@@ -3,7 +3,7 @@
 <p align="center">
   <strong>Your World. Your Opportunities.</strong>
   <br/>
-  <strong>By Riseup-Tech Software Company Pvt. Ltd.</strong>
+  <strong>By Riseup-Tech Software Company.</strong>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 The Nexora Backend is the central server-side infrastructure responsible for managing application data, business logic, authentication, API communication, and integrations.
 
-Developed by **Riseup-Tech Software Company Pvt. Ltd.**, the backend is designed with a modular and scalable architecture to support Nexora's growing digital ecosystem.
+Developed by **Riseup-Tech Software Company.**, the backend is designed with a modular and scalable architecture to support Nexora's growing digital ecosystem.
 
 It connects the frontend application with databases, external services, and platform functionalities.
 
@@ -369,6 +369,12 @@ Example:
 http://localhost:5000
 ```
 
+### Vercel Serverless Deployment
+
+Set the Vercel project root to `server` and add the required environment variables in the Vercel project settings. The included `vercel.json` routes requests to `server.js`, which exports the Express app for serverless execution.
+
+MongoDB connections are cached across warm function invocations. The REST API can run on Vercel, but Socket.IO requires a persistent Node.js host or a separate Socket.IO deployment.
+
 ## 📡 Frontend Integration
 
 The Nexora frontend communicates with the backend through HTTP requests.
@@ -475,7 +481,7 @@ Future development priorities include:
 
 ## 🏢 Developed By
 
-**Riseup-Tech Software Company Pvt. Ltd.**
+**Riseup-Tech Software Company.**
 
 Building innovative software and digital ecosystems.
 
@@ -486,7 +492,7 @@ Building innovative software and digital ecosystems.
 
 ## 📄 License
 
-Copyright © 2026 Riseup-Tech Software Company Pvt. Ltd.
+Copyright © 2026 Riseup-Tech Software Company.
 
 All rights reserved.
 
@@ -499,5 +505,5 @@ This is proprietary software. Redistribution, modification, or commercial use re
   <br/>
   Your World. Your Opportunities.
   <br/><br/>
-  Powered by Riseup-Tech Software Company Pvt. Ltd.
+  Powered by Riseup-Tech Software Company.
 </p>

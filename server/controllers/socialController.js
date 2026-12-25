@@ -223,7 +223,7 @@ exports.getUserProfile = async (req, res) => {
     if (!currentUserId) {
       const posts = await Post.find({ author: targetUserId, visibility: 'public' })
         .select('+viewers')
-        .populate('author', 'name username occupation profileImageUrl')
+        .populate('author', 'name username occupation profileImageUrl plan')
         .populate('business', 'brandName legalName logoUrl')
         .populate('comments.user', 'name username profileImageUrl')
         .populate('comments.replies.user', 'name username profileImageUrl')
@@ -271,7 +271,7 @@ exports.getUserProfile = async (req, res) => {
 
     let posts = await Post.find(postQuery)
       .select('+viewers')
-      .populate('author', 'name username occupation profileImageUrl')
+      .populate('author', 'name username occupation profileImageUrl plan')
       .populate('business', 'brandName legalName logoUrl')
       .populate('comments.user', 'name username profileImageUrl')
       .populate('comments.replies.user', 'name username profileImageUrl')
@@ -413,11 +413,95 @@ exports.createPost = async (req, res) => {
     });
 
     const populated = await Post.findById(post._id)
-      .populate('author', 'name occupation profileImageUrl')
+      .populate('author', 'name occupation profileImageUrl plan')
       .populate('business', 'brandName legalName logoUrl');
     return res.status(201).json(populated);
   } catch (err) {
     console.error('CREATE POST ERROR:', err);
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+// ============================================================
+// PROMOTE JOB / EVENT / BUSINESS AS A POST
+// ============================================================
+exports.promoteToPost = async (req, res) => {
+  try {
+    const { type, refId, businessId } = req.body || {};
+    if (!['job', 'event', 'business'].includes(type)) {
+      return res.status(400).json({ error: 'Invalid promotion type' });
+    }
+    if (!mongoose.Types.ObjectId.isValid(refId)) {
+      return res.status(400).json({ error: 'Invalid reference id' });
+    }
+
+    let doc;
+    let content = '';
+    let mediaUrl = '';
+    let resolvedBusinessId = null;
+
+    if (type === 'job') {
+      doc = await Job.findById(refId);
+      if (!doc) return res.status(404).json({ error: 'Job not found' });
+      const access = await getBusinessAccess(req.userId, doc.business);
+      if (!access || !hasPermission(access.permissions, 'jobs')) {
+        return res.status(403).json({ error: 'You can only promote jobs you manage' });
+      }
+      resolvedBusinessId = doc.business;
+      content = `🚀 ${doc.type}: ${doc.title}\n\n${doc.description}\n\n📍 ${doc.location} • ${doc.workType}`;
+      mediaUrl = doc.postImageUrl || '';
+    } else if (type === 'event') {
+      doc = await Event.findById(refId);
+      if (!doc) return res.status(404).json({ error: 'Event not found' });
+      const access = await getBusinessAccess(req.userId, doc.business);
+      if (!access || !hasPermission(access.permissions, 'events')) {
+        return res.status(403).json({ error: 'You can only promote events you manage' });
+      }
+      resolvedBusinessId = doc.business;
+      content = `🎉 ${doc.title}\n\n${doc.description}\n\n📅 ${doc.eventStart ? new Date(doc.eventStart).toLocaleDateString() : 'Date to be announced'} • ${doc.mode}`;
+      mediaUrl = doc.bannerUrl || '';
+    } else {
+      if (!mongoose.Types.ObjectId.isValid(businessId)) {
+        return res.status(400).json({ error: 'Invalid business id' });
+      }
+      const access = await getBusinessAccess(req.userId, businessId);
+      if (!access || !hasPermission(access.permissions, 'posts')) {
+        return res.status(403).json({ error: 'You can only promote businesses you manage' });
+      }
+      doc = access.business;
+      resolvedBusinessId = doc._id;
+      content = `🏢 ${doc.brandName || doc.legalName}\n\n${doc.description || ''}`;
+      mediaUrl = doc.bannerUrl || doc.logoUrl || '';
+    }
+
+    const existing = await Post.findOne({
+      author: req.userId,
+      promoted: true,
+      promotedType: type,
+      promotedRef: refId,
+    });
+    if (existing) return res.status(200).json(existing);
+
+    const post = await Post.create({
+      author: req.userId,
+      business: resolvedBusinessId,
+      authorType: resolvedBusinessId ? 'business' : 'user',
+      content,
+      mediaUrl,
+      mediaUrls: mediaUrl ? [mediaUrl] : [],
+      mediaType: mediaUrl ? 'image' : 'none',
+      visibility: 'public',
+      promoted: true,
+      promotedType: type,
+      promotedRef: refId,
+    });
+
+    const populated = await Post.findById(post._id)
+      .populate('author', 'name occupation profileImageUrl plan')
+      .populate('business', 'brandName legalName logoUrl');
+    return res.status(201).json(populated);
+  } catch (err) {
+    console.error('Promote post error:', err);
     return res.status(500).json({ error: err.message });
   }
 };
@@ -446,10 +530,10 @@ exports.getPosts = async (req, res) => {
         visibility: { $in: ['public', 'companions'] },
       })
         .select('+viewers')
-        .populate('author', 'name occupation profileImageUrl')
+        .populate('author', 'name occupation profileImageUrl plan')
         .populate('comments.user', 'name profileImageUrl')
         .populate('comments.replies.user', 'name profileImageUrl')
-        .sort({ createdAt: -1 })
+        .sort({ promoted: -1, createdAt: -1 })
         .limit(50);
 
       const visiblePosts = filterBlockedComments(posts, hiddenUserIds);
@@ -476,7 +560,7 @@ exports.getPosts = async (req, res) => {
       ]);
 
       const populated = await Post.populate(posts, [
-        { path: 'author', select: 'name occupation profileImageUrl' },
+        { path: 'author', select: 'name occupation profileImageUrl plan' },
         { path: 'business', select: 'brandName legalName logoUrl' },
         { path: 'comments.user', select: 'name profileImageUrl' },
         { path: 'comments.replies.user', select: 'name profileImageUrl' },
@@ -490,11 +574,11 @@ exports.getPosts = async (req, res) => {
       author: { $nin: [...hiddenUserIds] },
     })
       .select('+viewers')
-      .populate('author', 'name occupation profileImageUrl')
+      .populate('author', 'name occupation profileImageUrl plan')
       .populate('business', 'brandName legalName logoUrl')
       .populate('comments.user', 'name profileImageUrl')
       .populate('comments.replies.user', 'name profileImageUrl')
-      .sort({ createdAt: -1 })
+      .sort({ promoted: -1, createdAt: -1 })
       .limit(50);
 
     const visiblePosts = filterBlockedComments(posts, hiddenUserIds);
@@ -512,7 +596,7 @@ exports.getBusinessPosts = async (req, res) => {
       return res.status(400).json({ error: 'Invalid business id' });
     }
     const posts = await Post.find({ business: bizId, visibility: 'public' })
-      .populate('author', 'name occupation profileImageUrl')
+      .populate('author', 'name occupation profileImageUrl plan')
       .populate('business', 'brandName legalName logoUrl')
       .populate('comments.user', 'name profileImageUrl')
       .populate('comments.replies.user', 'name profileImageUrl')
@@ -532,7 +616,7 @@ exports.getPostById = async (req, res) => {
     }
 
     const post = await Post.findById(id)
-      .populate('author', 'name occupation profileImageUrl')
+      .populate('author', 'name occupation profileImageUrl plan')
       .populate('business', 'brandName legalName logoUrl')
       .populate('comments.user', 'name profileImageUrl')
       .populate('comments.replies.user', 'name profileImageUrl');
@@ -601,7 +685,7 @@ exports.getUserPosts = async (req, res) => {
 
     const posts = await Post.find(query)
       .select('+viewers')
-      .populate('author', 'name username occupation profileImageUrl')
+      .populate('author', 'name username occupation profileImageUrl plan')
       .populate('business', 'brandName legalName logoUrl')
       .populate('comments.user', 'name username profileImageUrl')
       .populate('comments.replies.user', 'name username profileImageUrl')
@@ -1769,8 +1853,8 @@ exports.updateBusinessBanner = async (req, res) => {
 exports.getNetwork = async (req, res) => {
   try {
     const currentUser = await User.findById(req.userId)
-      .populate('followers', 'name occupation profileImageUrl')
-      .populate('following', 'name occupation profileImageUrl');
+      .populate('followers', 'name occupation profileImageUrl plan')
+      .populate('following', 'name occupation profileImageUrl plan');
     if (!currentUser) return res.status(404).json({ error: 'User not found' });
 
     const followerIds = new Set(currentUser.followers.map((u) => String(u._id)));
@@ -1791,7 +1875,7 @@ exports.getNetwork = async (req, res) => {
       isBlocked: { $ne: true },
       isDeactivated: { $ne: true },
     })
-      .select('name occupation followers profileImageUrl')
+      .select('name occupation followers profileImageUrl plan')
       .limit(10);
 
     const suggestions = potential
@@ -1845,7 +1929,7 @@ exports.getMySavedPosts = async (req, res) => {
       author: { $nin: [...hiddenUserIds] },
     })
       .select('+viewers')
-      .populate('author', 'name occupation profileImageUrl')
+      .populate('author', 'name occupation profileImageUrl plan')
       .populate('business', 'brandName legalName logoUrl')
       .populate('comments.user', 'name profileImageUrl')
       .populate('comments.replies.user', 'name profileImageUrl')
@@ -1937,7 +2021,7 @@ exports.updatePost = async (req, res) => {
     await post.save();
 
     const populated = await Post.findById(post._id)
-      .populate('author', 'name occupation profileImageUrl')
+      .populate('author', 'name occupation profileImageUrl plan')
       .populate('comments.user', 'name profileImageUrl')
       .populate('comments.replies.user', 'name profileImageUrl');
 

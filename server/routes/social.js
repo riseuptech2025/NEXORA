@@ -12,6 +12,7 @@ const upload = multer({
 });
 
 const socialController = require('../controllers/socialController');
+const promotionController = require('../controllers/promotionController');
 const businessAccessController = require('../controllers/businessAccessController');
 const businessController = require('../controllers/businessController');
 const searchController = require('../controllers/searchController');
@@ -30,6 +31,14 @@ router.get('/business/my', requireAuth, socialController.getMyBusiness);
 router.get('/business/dashboard', requireAuth, businessController.getBusinessDashboard);
 
 // ---- generic posts ----
+router.post('/promote', requireAuth, socialController.promoteToPost);
+router.get('/promote/preview', requireAuth, promotionController.previewItem);
+router.post('/promote/estimate', requireAuth, promotionController.estimateCost);
+router.post('/promote/draft', requireAuth, promotionController.promoteDraft);
+router.post('/promote/pay', requireAuth, promotionController.payPromotion);
+router.post('/promote/confirm-khalti', requireAuth, promotionController.confirmKhaltiPromotion);
+router.get('/promote/my', requireAuth, promotionController.myPromotions);
+router.get('/promote/:id', requireAuth, promotionController.getPromotion);
 router.post('/posts', requireAuth, socialController.createPost);
 router.get('/posts', optionalAuth, socialController.getPosts);
 router.get('/posts/:id', optionalAuth, socialController.getPostById);
