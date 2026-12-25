@@ -4,9 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Flame, MessageCircle, Share2, Bookmark, Send, MoreHorizontal,
-  ShieldCheck, Globe, Users, Lock, Loader2,
+  Globe, Users, Lock, Loader2,
   Pencil, Trash2, X, Save,
-  Maximize2,
+  Maximize2, TrendingUp,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import ShareSheet from './ShareSheet';
@@ -14,6 +14,7 @@ import PostComments from './PostComments';
 import RichTextContent from './RichTextContent';
 import { getRichTextPlainText } from '../lib/richText';
 import PostLikersModal from './posts/PostLikersModal';
+import NameWithBadge from './NameWithBadge';
 import { profileUrl } from '../lib/profileUrl';
 
 const visibilityMeta = {
@@ -300,7 +301,13 @@ export default function PostCard({
   );
   const openPost = () => {
     // Reading a post remains available to guests.
-    if (onMediaClick) onMediaClick();
+    if (post.promoted && post.promotedType === 'job' && post.promotedRef) {
+      navigate(`/job/${post.promotedRef}`);
+    } else if (post.promoted && post.promotedType === 'event' && post.promotedRef) {
+      navigate(`/events/${post.promotedRef}`);
+    } else if (post.promoted && post.promotedType === 'business' && post.business?._id) {
+      navigate(`/company/${post.business._id}`);
+    } else if (onMediaClick) onMediaClick();
     else navigate(`/post/${post._id}`);
   };
   const handleContentClick = (event) => {
@@ -330,11 +337,19 @@ export default function PostCard({
           />
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1">
-              <span className="truncate">{displayName}</span>
-              <ShieldCheck size={14} className="text-[#00A3FF] fill-[#00A3FF]/20 shrink-0" />
+              <NameWithBadge
+                name={displayName}
+                plan={isBusinessPost ? undefined : author?.plan}
+                className="text-sm font-bold text-gray-900"
+              />
               {isBusinessPost && (
                 <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold text-indigo-700">
                   BUSINESS
+                </span>
+              )}
+              {post.promoted && (
+                <span className="shrink-0 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold text-amber-700">
+                  <TrendingUp size={10} /> Promoted
                 </span>
               )}
             </h3>

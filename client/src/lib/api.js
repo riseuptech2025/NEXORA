@@ -37,6 +37,16 @@ async function request(path, { method = 'GET', body, token, formData, signal } =
 }
 
 export const api = {
+  getPlans: (token) => request('/api/plans', { token }),
+  getMyPlan: (token) => request('/api/plans/my', { token }),
+  subscribePlan: (data, token) =>
+    request('/api/plans/subscribe', { method: 'POST', body: data, token }),
+  initiatePlanQr: (data, token) =>
+    request('/api/plans/initiate-qr', { method: 'POST', body: data, token }),
+  submitQrReceipt: (data, token) =>
+    request('/api/plans/qr-receipt', { method: 'POST', body: data, token }),
+  planPaymentStatus: (id, token) =>
+    request(`/api/plans/payment-status/${id}`, { token }),
   requestOTP: (email, mobile) => request('/api/auth/request-otp', { method: 'POST', body: { email, mobile } }),
   verifyOTP: (email, otp) => request('/api/auth/verify-otp', { method: 'POST', body: { email, otp } }),
   signup: (payload) => request('/api/auth/signup', { method: 'POST', body: payload }),
@@ -219,6 +229,24 @@ export const api = {
     request(`/api/social/posts/${postId}`, { method: 'DELETE', token }),
   createPost: (body, token) =>
     request('/api/social/posts', { method: 'POST', body, token }),
+  promoteToPost: (type, refId, token, businessId) =>
+    request('/api/social/promote', {
+      method: 'POST',
+      body: { type, refId, businessId },
+      token,
+    }),
+  promotePreview: (type, id, token) =>
+    request(`/api/social/promote/preview?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`, { token }),
+  promoteEstimate: (itemType, durationDays, token) =>
+    request('/api/social/promote/estimate', { method: 'POST', body: { itemType, durationDays }, token }),
+  promoteDraft: (data, token) =>
+    request('/api/social/promote/draft', { method: 'POST', body: data, token }),
+  payPromotion: (promotionId, paymentMethod, token) =>
+    request('/api/social/promote/pay', { method: 'POST', body: { promotionId, paymentMethod }, token }),
+  getPromotion: (id, token) => request(`/api/social/promote/${id}`, { token }),
+  confirmKhaltiPromotion: (pidx, token) =>
+    request('/api/social/promote/confirm-khalti', { method: 'POST', body: { pidx }, token }),
+  myPromotions: (token) => request('/api/social/promote/my', { token }),
   uploadPostMedia: async (file, mediaType, token) => {
     const normalizedMediaType = mediaType === 'video'
       ? 'video'
