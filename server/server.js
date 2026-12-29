@@ -241,3 +241,5 @@ if (isVercel) {
       process.exit(1);
     });
 }
+
+// FIX: handle unhandled promise rejections

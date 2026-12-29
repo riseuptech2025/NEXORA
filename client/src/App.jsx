@@ -171,3 +171,5 @@ export default function App() {
     </AuthProvider>
   );
 }
+
+// FIX: handle unhandled promise rejections
