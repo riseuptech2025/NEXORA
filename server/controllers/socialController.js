@@ -353,7 +353,16 @@ exports.getSuggestions = async (req, res) => {
 // ============================================================
 exports.createPost = async (req, res) => {
   try {
-    const { content, visibility, asBusiness, mediaUrls: incomingMediaUrls } = req.body || {};
+    const { content, visibility, asBusiness, mediaUrls: incomingMediaUrls, clientId } = req.body || {};
+    if (clientId) {
+      const existingClientPost = await Post.findOne({ clientId });
+      if (existingClientPost) {
+        const existing = await Post.findById(existingClientPost._id)
+          .populate('author', 'name occupation profileImageUrl plan')
+          .populate('business', 'brandName legalName logoUrl');
+        return res.status(200).json(existing);
+      }
+    }
     const contentStr = typeof content === 'string' ? content.trim() : '';
     const mediaUrls = Array.isArray(incomingMediaUrls)
       ? incomingMediaUrls.filter((url) => typeof url === 'string' && url.trim()).map((url) => url.trim())
@@ -410,6 +419,7 @@ exports.createPost = async (req, res) => {
       mediaUrls,
       mediaType,
       visibility: finalVisibility,
+      clientId,
     });
 
     const populated = await Post.findById(post._id)
@@ -1950,6 +1960,13 @@ exports.submitApplication = async (req, res) => {
     const { jobId } = req.params;
     const userId = req.userId;
     const data = req.body;
+    const clientId = data?.clientId;
+    if (clientId) {
+      const existingClientApplication = await Application.findOne({ clientId });
+      if (existingClientApplication) {
+        return res.status(200).json({ success: true, application: existingClientApplication });
+      }
+    }
 
     const job = await Job.findById(jobId);
     if (!job) return res.status(404).json({ error: 'Job not found' });
@@ -1964,6 +1981,7 @@ exports.submitApplication = async (req, res) => {
 
     const application = await Application.create({
       ...data,
+      clientId,
       job: jobId,
       applicant: userId,
       business: job.business,

@@ -203,6 +203,11 @@ exports.getEventById = async (req, res) => {
 
 exports.registerForEvent = async (req, res) => {
   try {
+    const clientId = req.body?.clientId;
+    if (clientId) {
+      const existingClientRegistration = await EventRegistration.findOne({ clientId });
+      if (existingClientRegistration) return res.status(200).json(existingClientRegistration);
+    }
     const event = await Event.findById(req.params.id);
     if (!event) return res.status(404).json({ error: 'Event not found' });
     if (!['Published', 'Ongoing'].includes(event.status)) return res.status(400).json({ error: 'Event is not open for registration' });
@@ -276,6 +281,7 @@ exports.registerForEvent = async (req, res) => {
       formAnswers: validatedAnswers,
       documents,
       ticketType: req.body.ticketType,
+      clientId,
       paymentStatus: event.isFree ? 'NotRequired' : 'Pending',
       status: event.registrationMode === 'Open' ? 'Approved' : 'Pending',
     });

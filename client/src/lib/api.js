@@ -5,6 +5,7 @@ import {
   getOfflineQueue,
   putOfflineFeed,
   queueOfflineRequest,
+  updateOfflineQueueItem,
 } from './offlineStore';
 
 const BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000')
@@ -83,7 +84,7 @@ async function request(path, { method = 'GET', body, token, formData, signal } =
     await queueOfflineRequest({
       url: path,
       method,
-      body: body ?? null,
+      body: arguments[1]?.offlineBody ?? body ?? null,
       token: token ?? null,
       operation: arguments[1]?.offlineOperation ?? 'discover-action',
     });
@@ -107,7 +108,7 @@ async function request(path, { method = 'GET', body, token, formData, signal } =
       await queueOfflineRequest({
         url: path,
         method,
-        body: body ?? null,
+        body: arguments[1]?.offlineBody ?? body ?? null,
         token: token ?? null,
         operation: arguments[1]?.offlineOperation ?? 'discover-action',
       });
@@ -136,6 +137,136 @@ export async function syncOfflineQueue() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const queue = await getOfflineQueue();
   for (const item of queue) {
+    if (item.operation === 'update-profile') {
+      try {
+        const data = { ...item.body.data };
+        for (const [fieldName, blob] of Object.entries(item.body.files || {})) {
+          const upload = await api.uploadBusinessDoc(blob, item.token);
+          data[fieldName] = upload.url;
+        }
+        const response = await fetch(`${BASE}${item.url}`, {
+          method: item.method,
+          headers: {
+            Authorization: `Bearer ${item.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(data),
+        });
+        if (response.ok) await deleteOfflineQueueItem(item.id);
+      } catch {
+        return;
+      }
+      continue;
+    }
+    if (item.operation === 'create-post') {
+      try {
+        const mediaUrls = [];
+        for (const blob of item.body.files || []) {
+          mediaUrls.push(await api.uploadPostMedia(blob, 'image', item.token));
+        }
+        const response = await fetch(`${BASE}${item.url}`, {
+          method: item.method,
+          headers: {
+            Authorization: `Bearer ${item.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            ...item.body.data,
+            mediaUrls,
+            clientId: item.body.clientId,
+          }),
+        });
+        if (response.ok) {
+          const created = await response.json();
+          const serverId = created?._id;
+          if (serverId && item.body.tempPostId) {
+            const queuedItems = await getOfflineQueue();
+            for (const queuedItem of queuedItems) {
+              if (queuedItem.url.includes(item.body.tempPostId)) {
+                queuedItem.url = queuedItem.url.replace(item.body.tempPostId, serverId);
+                await updateOfflineQueueItem(queuedItem);
+              }
+            }
+          }
+          await deleteOfflineQueueItem(item.id);
+        }
+      } catch {
+        return;
+      }
+      continue;
+    }
+    if (item.operation === 'register-event') {
+      try {
+        const data = { ...item.body.data };
+        const documents = (data.documents || []).map((document) => ({ ...document }));
+        for (const [label, blob] of Object.entries(item.body.files || {})) {
+          const url = await uploadEventDocument(blob, item.token);
+          const document = documents.find((entry) => entry.label === label);
+          if (document) document.url = url;
+        }
+        const response = await fetch(`${BASE}${item.url}`, {
+          method: item.method,
+          headers: {
+            Authorization: `Bearer ${item.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            ...data,
+            documents,
+            clientId: item.body.clientId,
+          }),
+        });
+        if (response.ok) await deleteOfflineQueueItem(item.id);
+      } catch {
+        return;
+      }
+      continue;
+    }
+    if (item.operation === 'submit-job-application') {
+      try {
+        const data = { ...item.body.data };
+        for (const [fieldName, blob] of Object.entries(item.body.files || {})) {
+          const upload = await api.uploadBusinessDoc(blob, item.token);
+          data[fieldName] = upload.url;
+        }
+        const response = await fetch(`${BASE}${item.url}`, {
+          method: item.method,
+          headers: {
+            Authorization: `Bearer ${item.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ ...data, clientId: item.body.clientId }),
+        });
+        if (response.ok) await deleteOfflineQueueItem(item.id);
+      } catch {
+        return;
+      }
+      continue;
+    }
+    if (item.operation === 'send-message-media') {
+      try {
+        const mediaUrl = item.body.mediaType === 'image'
+          ? await uploadChatImage(item.body.mediaBlob, item.token)
+          : await uploadChatDocument(item.body.mediaBlob, item.token);
+        const response = await fetch(`${BASE}${item.url}`, {
+          method: item.method,
+          headers: {
+            Authorization: `Bearer ${item.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            text: item.body.text,
+            mediaUrl,
+            mediaType: item.body.mediaType,
+            clientId: item.body.clientId,
+          }),
+        });
+        if (response.ok) await deleteOfflineQueueItem(item.id);
+      } catch {
+        return;
+      }
+      continue;
+    }
     const headers = {};
     if (item.token) headers.Authorization = `Bearer ${item.token}`;
     if (item.body !== null) headers['Content-Type'] = 'application/json';
@@ -331,20 +462,36 @@ export const api = {
   toggleJobSave: (id, token) => request(`/api/social/jobs/${id}/save`, { method: 'PUT', token }),
   addJobComment: (id, text, token) => request(`/api/social/jobs/${id}/comment`, { method: 'POST', body: { text }, token }),
   shareJob: (id, token) => request(`/api/social/jobs/${id}/share`, { method: 'PUT', token }),
-  submitApplication: (jobId, data, token) => request(`/api/social/jobs/${jobId}/apply`, { method: 'POST', body: data, token }),
+  submitApplication: (jobId, data, token, offlineApplication, offlineFiles) =>
+    request(`/api/social/jobs/${jobId}/apply`, {
+      method: 'POST',
+      body: { ...data, clientId: offlineApplication?.clientId },
+      token,
+      offlineResult: { success: true, application: offlineApplication },
+      offlineOperation: 'submit-job-application',
+      offlineBody: {
+        data,
+        files: offlineFiles || {},
+        clientId: offlineApplication?.clientId,
+      },
+    }),
 
   getStories: (token) => request('/api/social/stories', { token }),
   getStoriesByUser: (userId, token) =>
     request(`/api/social/stories/user/${userId}`, { token }),
   getStoryById: (id, token) => request(`/api/social/stories/${id}`, { token }),
   getNetwork: (token) => request('/api/social/network', { token }),
-  updateProfile: (data, token, offlineUser) =>
+  updateProfile: (data, token, offlineUser, offlineFiles) =>
     request('/api/auth/update-profile', {
       method: 'PUT',
       body: data,
       token,
       offlineResult: { user: offlineUser },
       offlineOperation: 'update-profile',
+      offlineBody: {
+        data,
+        files: offlineFiles || {},
+      },
     }),
 
   createStoryUploadSignature: (mediaType, token, folder = 'nexora_stories') =>
@@ -387,12 +534,36 @@ export const api = {
     });
   },
 
-  updatePost: (postId, body, token) =>
-    request(`/api/social/posts/${postId}`, { method: 'PATCH', body, token }),
+  updatePost: (postId, body, token, offlinePost) =>
+    request(`/api/social/posts/${postId}`, {
+      method: 'PATCH',
+      body,
+      token,
+      offlineResult: offlinePost,
+      offlineOperation: 'update-post',
+      offlineBody: body,
+    }),
   deletePost: (postId, token) =>
-    request(`/api/social/posts/${postId}`, { method: 'DELETE', token }),
-  createPost: (body, token) =>
-    request('/api/social/posts', { method: 'POST', body, token }),
+    request(`/api/social/posts/${postId}`, {
+      method: 'DELETE',
+      token,
+      offlineResult: { success: true },
+      offlineOperation: 'delete-post',
+    }),
+  createPost: (body, token, offlinePost, offlineFiles) =>
+    request('/api/social/posts', {
+      method: 'POST',
+      body: { ...body, clientId: offlinePost?.clientId },
+      token,
+      offlineResult: offlinePost,
+      offlineOperation: 'create-post',
+      offlineBody: {
+        data: body,
+        files: offlineFiles || [],
+        clientId: offlinePost?.clientId,
+        tempPostId: offlinePost?._id,
+      },
+    }),
   promoteToPost: (type, refId, token, businessId) =>
     request('/api/social/promote', {
       method: 'POST',
@@ -445,8 +616,24 @@ export const api = {
     request(`/api/chat/conversations?tab=${encodeURIComponent(tab)}`, { token }),
   getMessages: (userId, token) =>
     request(`/api/chat/${userId}/messages`, { token }),
-  sendMessage: (userId, text, token) =>
-    request(`/api/chat/${userId}/messages`, { method: 'POST', body: { text }, token }),
+  sendMessage: (userId, text, token, offlineMessage, offlineMedia) =>
+    request(`/api/chat/${userId}/messages`, {
+      method: 'POST',
+      body: offlineMedia?.mediaUrl
+        ? { text, mediaUrl: offlineMedia.mediaUrl, mediaType: offlineMedia.mediaType, clientId: offlineMessage?._id }
+        : { text, clientId: offlineMessage?._id },
+      token,
+      offlineResult: offlineMessage,
+      offlineOperation: offlineMedia?.mediaBlob ? 'send-message-media' : 'send-message-text',
+      offlineBody: offlineMedia?.mediaBlob
+        ? {
+            text,
+            mediaType: offlineMedia.mediaType,
+            mediaBlob: offlineMedia.mediaBlob,
+            clientId: offlineMessage?._id,
+          }
+        : { text, clientId: offlineMessage?._id },
+    }),
   toggleConversationStar: (conversationId, token) =>
     request(`/api/chat/${conversationId}/star`, { method: 'PUT', token }),
   searchCompanions: (q, token) =>
@@ -484,7 +671,19 @@ export const api = {
   deleteEvent: (id, token) => request(`/api/events/${id}`, { method: 'DELETE', token }),
   getMyEvents: (token, businessId) =>
     request(`/api/events/my/list${businessId ? `?businessId=${encodeURIComponent(businessId)}` : ''}`, { token }),
-  registerForEvent: (id, data, token) => request(`/api/events/${id}/register`, { method: 'POST', body: data, token }),
+  registerForEvent: (id, data, token, offlineRegistration, offlineFiles) =>
+    request(`/api/events/${id}/register`, {
+      method: 'POST',
+      body: { ...data, clientId: offlineRegistration?.clientId },
+      token,
+      offlineResult: offlineRegistration,
+      offlineOperation: 'register-event',
+      offlineBody: {
+        data,
+        files: offlineFiles || {},
+        clientId: offlineRegistration?.clientId,
+      },
+    }),
   getEventRegistrations: (id, token) => request(`/api/events/${id}/registrations`, { token }),
   updateRegistrationStatus: (id, regId, status, token) =>
     request(`/api/events/${id}/registrations/${regId}`, { method: 'PUT', body: { status }, token }),
@@ -566,4 +765,16 @@ export async function uploadImage(file, token, folder = 'nexora_events') {
 export async function uploadEventDocument(file, token) {
   if (!file) throw new Error('Please select a document');
   return uploadCloudinaryResource(file, token, 'nexora_event_docs', 'raw');
+}
+
+export async function uploadChatImage(file, token) {
+  if (!file?.type?.startsWith('image/')) {
+    throw new Error('Please select an image file');
+  }
+  return uploadCloudinaryResource(file, token, 'nexora_chat', 'image');
+}
+
+export async function uploadChatDocument(file, token) {
+  if (!file) throw new Error('Please select a document');
+  return uploadCloudinaryResource(file, token, 'nexora_chat', 'raw');
 }

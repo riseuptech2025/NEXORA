@@ -68,6 +68,7 @@ export default function ApplyJob() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [offlineFiles, setOfflineFiles] = useState({});
 
   const [formData, setFormData] = useState({
     // Step 1
@@ -91,8 +92,13 @@ export default function ApplyJob() {
     if (!file) return;
     setUploading(true);
     try {
-      const res = await api.uploadBusinessDoc(file, token); 
-      setFormData(prev => ({ ...prev, [fieldName]: res.url }));
+      if (navigator.onLine) {
+        const res = await api.uploadBusinessDoc(file, token);
+        setFormData(prev => ({ ...prev, [fieldName]: res.url }));
+      } else {
+        setOfflineFiles(prev => ({ ...prev, [fieldName]: file }));
+        setFormData(prev => ({ ...prev, [fieldName]: `offline:${fieldName}` }));
+      }
     } catch (err) { 
       alert('Upload failed'); 
     } finally { 
@@ -108,7 +114,14 @@ export default function ApplyJob() {
     setIsSubmitting(true);
     setError('');
     try {
-      await api.submitApplication(id, formData, token);
+      const clientId = `application-${crypto.randomUUID()}`;
+      const offlineApplication = {
+        _id: `offline-${clientId}`,
+        clientId,
+        job: id,
+        status: 'Pending',
+      };
+      await api.submitApplication(id, formData, token, offlineApplication, offlineFiles);
       alert('Application submitted successfully!');
       navigate('/work');
     } catch (err) {

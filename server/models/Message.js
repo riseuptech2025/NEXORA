@@ -9,6 +9,7 @@ const messageSchema = new mongoose.Schema(
     },
     sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     text: { type: String, trim: true, maxlength: 2000 },
+    clientId: { type: String },
     mediaUrl: { type: String },
     mediaType: { type: String, enum: ['image', 'video', 'file', 'none'], default: 'none' },
     readBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
@@ -18,5 +19,6 @@ const messageSchema = new mongoose.Schema(
 );
 
 messageSchema.index({ conversation: 1, createdAt: -1 });
+messageSchema.index({ clientId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.models.Message || mongoose.model('Message', messageSchema);

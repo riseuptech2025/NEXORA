@@ -6,6 +6,7 @@ const applicationSchema = new mongoose.Schema(
     job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job', required: true },
     applicant: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     business: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', required: true },
+    clientId: { type: String },
 
     // Step 1
     fullName: { type: String, required: true },
@@ -91,6 +92,8 @@ const applicationSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+applicationSchema.index({ clientId: 1 }, { unique: true, sparse: true });
 
 module.exports =
   mongoose.models.Application || mongoose.model('Application', applicationSchema);

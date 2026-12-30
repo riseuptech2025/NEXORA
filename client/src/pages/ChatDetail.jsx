@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Send, Loader2, ShieldCheck } from 'lucide-react';
-import { api } from '../lib/api';
+import { ArrowLeft, Send, Loader2, ShieldCheck, Paperclip, X } from 'lucide-react';
+import { api, uploadChatDocument, uploadChatImage } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/useSocket';
 import { profileUrl } from '../lib/profileUrl';
@@ -19,6 +19,8 @@ export default function ChatDetail() {
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [mediaFile, setMediaFile] = useState(null);
+  const [mediaPreview, setMediaPreview] = useState('');
 
   const listRef = useRef(null);
 
@@ -99,10 +101,38 @@ export default function ChatDetail() {
   const send = async (e) => {
     e?.preventDefault?.();
     const t = text.trim();
-    if (!t || sending) return;
+    if ((!t && !mediaFile) || sending) return;
     setSending(true);
     try {
-      const msg = await api.sendMessage(userId, t, token);
+      let mediaUrl = '';
+      let mediaType = 'none';
+      if (mediaFile) {
+        mediaType = mediaFile.type.startsWith('image/') ? 'image' : 'file';
+        if (navigator.onLine) {
+          mediaUrl = mediaType === 'image'
+            ? await uploadChatImage(mediaFile, token)
+            : await uploadChatDocument(mediaFile, token);
+        }
+      }
+      const offlineMessage = {
+        _id: `offline-${crypto.randomUUID()}`,
+        text: t,
+        sender: currentUser ?? currentUserId,
+        createdAt: new Date().toISOString(),
+        mediaUrl: mediaPreview,
+        mediaType,
+      };
+      const msg = await api.sendMessage(
+        userId,
+        t,
+        token,
+        offlineMessage,
+        mediaFile ? {
+          mediaUrl,
+          mediaType,
+          mediaBlob: navigator.onLine ? undefined : mediaFile,
+        } : undefined
+      );
       const normalized = {
         ...msg,
         sender: msg.sender ?? currentUser ?? currentUserId,
@@ -114,11 +144,30 @@ export default function ChatDetail() {
         return [...prev, normalized];
       });
       setText('');
+      setMediaFile(null);
+      setMediaPreview('');
     } catch (e) {
       alert(e.message || 'Failed to send');
     } finally {
       setSending(false);
     }
+  };
+
+  const selectMedia = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/') && ![
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'text/plain',
+    ].includes(file.type)) {
+      alert('Please select an image or document.');
+      return;
+    }
+    setMediaFile(file);
+    setMediaPreview(URL.createObjectURL(file));
   };
 
   const isMineMessage = (m) => {
@@ -195,6 +244,14 @@ export default function ChatDetail() {
                       : 'bg-white text-gray-800 border border-gray-100 rounded-bl-sm'
                   }`}
                 >
+                  {m.mediaUrl && m.mediaType === 'image' && (
+                    <img src={m.mediaUrl} alt="Shared image" className="max-h-64 rounded-xl mb-2" />
+                  )}
+                  {m.mediaUrl && m.mediaType !== 'image' && (
+                    <a href={m.mediaUrl} target="_blank" rel="noreferrer" className="block underline mb-2">
+                      Open document
+                    </a>
+                  )}
                   {m.text}
                   <div
                     className={`text-[9px] mt-1 ${
@@ -213,21 +270,34 @@ export default function ChatDetail() {
         )}
       </div>
 
+      {mediaFile && (
+        <div className="shrink-0 px-4 pb-2 flex items-center gap-2 text-xs text-gray-600">
+          <Paperclip size={14} />
+          <span className="truncate">{mediaFile.name}</span>
+          <button type="button" onClick={() => { setMediaFile(null); setMediaPreview(''); }}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
       {/* Composer — fixed at bottom, never scrolls */}
       <form
         onSubmit={send}
         className="shrink-0 bg-white border-t border-gray-100 p-3 flex items-center gap-2"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
       >
+        <label className="p-2 text-gray-500 cursor-pointer">
+          <Paperclip size={20} />
+          <input type="file" className="hidden" accept="image/*,.pdf,.doc,.docx,.txt" onChange={selectMedia} />
+        </label>
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Type a message..."
+          placeholder={mediaFile ? 'Add a caption...' : 'Type a message...'}
           className="flex-1 bg-gray-50 border border-gray-200 rounded-full px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#00A3FF]"
         />
         <button
           type="submit"
-          disabled={sending || !text.trim()}
+          disabled={sending || (!text.trim() && !mediaFile)}
           className="bg-[#00A3FF] text-white rounded-full w-10 h-10 flex items-center justify-center disabled:opacity-50"
         >
           {sending ? (

@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const postSchema = new mongoose.Schema(
   {
     author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    clientId: { type: String },
     business: { type: mongoose.Schema.Types.ObjectId, ref: 'Business', default: null },
     authorType: { type: String, enum: ['user', 'business'], default: 'user' },
     content: { type: String, default: '' },
@@ -51,6 +52,8 @@ const postSchema = new mongoose.Schema(
     },
   }
 );
+
+postSchema.index({ clientId: 1 }, { unique: true, sparse: true });
 
 postSchema.index({ business: 1, createdAt: -1 });
 

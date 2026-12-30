@@ -271,7 +271,12 @@ export default function PostCard({
     }
     setSavingEdit(true);
     try {
-      const res = await api.updatePost(post._id, { content: trimmed }, token);
+      const res = await api.updatePost(
+        post._id,
+        { content: trimmed },
+        token,
+        { ...post, content: trimmed }
+      );
       // backend returns the populated post
       const updated = res?.content ? res : { ...post, content: trimmed };
       setContent(updated.content);

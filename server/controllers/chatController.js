@@ -175,7 +175,7 @@ exports.sendMessage = async (req, res) => {
   try {
     const currentUserId = req.userId;
     const { userId } = req.params;
-    const { text } = req.body || {};
+    const { text, mediaUrl, mediaType, clientId } = req.body || {};
 
     if (!mongoose.Types.ObjectId.isValid(userId)) {
       return res.status(400).json({ error: 'Invalid user id' });
@@ -183,18 +183,25 @@ exports.sendMessage = async (req, res) => {
     if (String(userId) === String(currentUserId)) {
       return res.status(400).json({ error: 'Cannot chat with yourself' });
     }
-    if (!text || !text.trim()) {
-      return res.status(400).json({ error: 'Message text required' });
+    if ((!text || !text.trim()) && !mediaUrl) {
+      return res.status(400).json({ error: 'Message text or media required' });
     }
 
     const access = await getMessagingAccess(currentUserId, userId);
     if (access.error) return res.status(access.status).json({ error: access.error });
 
     const convo = await getOrCreateConversation(currentUserId, userId);
+    if (clientId) {
+      const existing = await Message.findOne({ clientId });
+      if (existing) return res.status(200).json(existing);
+    }
     const msg = await Message.create({
       conversation: convo._id,
       sender: currentUserId,
-      text: text.trim(),
+      text: text?.trim() || '',
+      mediaUrl,
+      mediaType: mediaUrl ? (mediaType === 'image' ? 'image' : 'file') : 'none',
+      clientId,
     });
 
     // Update conversation

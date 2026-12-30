@@ -51,3 +51,6 @@ export const getOfflineQueue = () =>
 
 export const deleteOfflineQueueItem = (id) =>
   transact('queue', 'readwrite', (store) => store.delete(id));
+
+export const updateOfflineQueueItem = (item) =>
+  transact('queue', 'readwrite', (store) => store.put(item));

@@ -10,6 +10,7 @@ export default function EventRegistrationModal({ event, token, onClose, onSucces
   const [teamName, setTeamName] = useState('');
   const [teamMembers, setTeamMembers] = useState([{ name: '', email: '' }]);
   const [documents, setDocuments] = useState({});
+  const [offlineFiles, setOfflineFiles] = useState({});
   const [uploadingDoc, setUploadingDoc] = useState('');
   const [ticketType, setTicketType] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -32,8 +33,13 @@ export default function EventRegistrationModal({ event, token, onClose, onSucces
     setError('');
     setUploadingDoc(label);
     try {
-      const url = await uploadEventDocument(file, token);
-      setDocuments((previous) => ({ ...previous, [label]: url }));
+      if (navigator.onLine) {
+        const url = await uploadEventDocument(file, token);
+        setDocuments((previous) => ({ ...previous, [label]: url }));
+      } else {
+        setOfflineFiles((previous) => ({ ...previous, [label]: file }));
+        setDocuments((previous) => ({ ...previous, [label]: `offline:${label}` }));
+      }
     } catch (uploadError) {
       setError(uploadError.message || `Could not upload ${label}.`);
     } finally {
@@ -81,7 +87,8 @@ export default function EventRegistrationModal({ event, token, onClose, onSucces
 
     setSubmitting(true);
     try {
-      const registration = await api.registerForEvent(event._id, {
+      const clientId = `registration-${crypto.randomUUID()}`;
+      const data = {
         formAnswers: answers,
         teamName: isTeam ? teamName.trim() : undefined,
         teamMembers: isTeam
@@ -91,7 +98,20 @@ export default function EventRegistrationModal({ event, token, onClose, onSucces
           .filter((document) => documents[document.label])
           .map((document) => ({ label: document.label, url: documents[document.label] })),
         ticketType: event.isFree ? undefined : ticketType || undefined,
-      }, token);
+      };
+      const offlineRegistration = {
+        _id: `offline-${clientId}`,
+        clientId,
+        event: event._id,
+        status: 'Pending',
+      };
+      const registration = await api.registerForEvent(
+        event._id,
+        data,
+        token,
+        offlineRegistration,
+        offlineFiles
+      );
       onSuccess?.(registration);
       onClose();
     } catch (submitError) {

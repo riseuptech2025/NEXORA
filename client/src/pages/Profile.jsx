@@ -81,6 +81,7 @@ export default function Profile() {
   const [bannerCroppedPixels, setBannerCroppedPixels] = useState(null);
   const [showBannerCropper, setShowBannerCropper] = useState(false);
   const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [offlineProfileFiles, setOfflineProfileFiles] = useState({});
   const bannerInputRef = useRef(null);
 
   useEffect(() => {
@@ -268,8 +269,13 @@ export default function Profile() {
     try {
       const croppedBlob = await createCroppedImage(imageToCrop, croppedAreaPixels);
       const file = new File([croppedBlob], `profile_${Date.now()}.jpg`, { type: 'image/jpeg' });
-      const res = await api.uploadBusinessDoc(file, token);
-      setFormData(prev => ({ ...prev, profileImageUrl: res.url }));
+      if (navigator.onLine) {
+        const res = await api.uploadBusinessDoc(file, token);
+        setFormData(prev => ({ ...prev, profileImageUrl: res.url }));
+      } else {
+        setOfflineProfileFiles(prev => ({ ...prev, profileImageUrl: file }));
+        setFormData(prev => ({ ...prev, profileImageUrl: URL.createObjectURL(file) }));
+      }
       setShowCropper(false);
       setImageToCrop(null);
     } catch (err) {
@@ -318,9 +324,14 @@ export default function Profile() {
       const croppedBlob = await createCroppedImage(bannerToCrop, bannerCroppedPixels);
       if (!croppedBlob) throw new Error('Could not crop the selected image');
       const file = new File([croppedBlob], `banner_${Date.now()}.jpg`, { type: 'image/jpeg' });
-      const res = await api.uploadBusinessDoc(file, token);
-      if (!res?.url) throw new Error('Image upload did not return a URL');
-      setFormData((prev) => ({ ...prev, bannerUrl: res.url }));
+      if (navigator.onLine) {
+        const res = await api.uploadBusinessDoc(file, token);
+        if (!res?.url) throw new Error('Image upload did not return a URL');
+        setFormData((prev) => ({ ...prev, bannerUrl: res.url }));
+      } else {
+        setOfflineProfileFiles(prev => ({ ...prev, bannerUrl: file }));
+        setFormData(prev => ({ ...prev, bannerUrl: URL.createObjectURL(file) }));
+      }
       setShowBannerCropper(false);
       setBannerToCrop(null);
     } catch (err) {
@@ -357,7 +368,12 @@ export default function Profile() {
         socialLinks: (formData.socialLinks || []).filter((link) => link.platform || link.url),
       };
       const offlineUser = { ...localUser, ...payload };
-      const res = await api.updateProfile(payload, token, offlineUser);
+      const res = await api.updateProfile(
+        payload,
+        token,
+        offlineUser,
+        offlineProfileFiles
+      );
       localStorage.setItem('nexora_user', JSON.stringify(res.user));
       if (setUser) setUser(res.user);
       setLocalUser(res.user);

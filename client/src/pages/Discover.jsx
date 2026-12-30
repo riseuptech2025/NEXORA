@@ -295,14 +295,44 @@ export default function Discover() {
     setIsPosting(true);
     try {
       const mediaUrls = [];
-      for (const file of files) {
-        mediaUrls.push(await api.uploadPostMedia(file, 'image', token));
+      if (navigator.onLine) {
+        for (const file of files) {
+          mediaUrls.push(await api.uploadPostMedia(file, 'image', token));
+        }
+      } else {
+        for (const file of files) {
+          mediaUrls.push(URL.createObjectURL(file));
+        }
       }
-      const createdPost = await api.createPost({
+      const clientId = `post-${crypto.randomUUID()}`;
+      const tempPostId = `offline-${clientId}`;
+      const postData = {
         content: plainText ? editorHtml : '',
         visibility: postVisibility,
         mediaUrls,
-      }, token);
+      };
+      const offlinePost = {
+        _id: tempPostId,
+        clientId,
+        author: user,
+        authorType: 'user',
+        content: postData.content,
+        visibility: postData.visibility,
+        mediaUrl: mediaUrls[0] || '',
+        mediaUrls,
+        mediaType: mediaUrls.length ? 'image' : 'none',
+        likes: [],
+        saves: [],
+        comments: [],
+        shares: 0,
+        createdAt: new Date().toISOString(),
+      };
+      const createdPost = await api.createPost(
+        postData,
+        token,
+        offlinePost,
+        navigator.onLine ? [] : files
+      );
       if (isVisibleInDiscover(createdPost)) {
         setPosts(prevPosts => [createdPost, ...prevPosts]);
       }
