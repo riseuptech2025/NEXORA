@@ -356,7 +356,8 @@ export default function Profile() {
         hobbies: (formData.hobbies || []).map((hobby) => String(hobby).trim()).filter(Boolean),
         socialLinks: (formData.socialLinks || []).filter((link) => link.platform || link.url),
       };
-      const res = await api.updateProfile(payload, token);
+      const offlineUser = { ...localUser, ...payload };
+      const res = await api.updateProfile(payload, token, offlineUser);
       localStorage.setItem('nexora_user', JSON.stringify(res.user));
       if (setUser) setUser(res.user);
       setLocalUser(res.user);

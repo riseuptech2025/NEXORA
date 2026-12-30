@@ -69,6 +69,7 @@ export default function Discover() {
   const [showPostEditor, setShowPostEditor] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
   const [isFetchingPosts, setIsFetchingPosts] = useState(false);
+  const [syncRevision, setSyncRevision] = useState(0);
 
   const [postVisibility, setPostVisibility] = useState('public');
 
@@ -121,7 +122,13 @@ export default function Discover() {
       }
     };
     fetchPosts();
-  }, [activeTab, token]);
+  }, [activeTab, token, syncRevision]);
+
+  useEffect(() => {
+    const refreshAfterSync = () => setSyncRevision((revision) => revision + 1);
+    window.addEventListener('nexora-offline-sync', refreshAfterSync);
+    return () => window.removeEventListener('nexora-offline-sync', refreshAfterSync);
+  }, []);
 
   // Scroll listener: hide header on scroll down, show on scroll up
   useEffect(() => {
@@ -351,7 +358,9 @@ export default function Discover() {
     setIsLiking(prev => ({ ...prev, [postId]: true }));
     setPostActionErrors(prev => ({ ...prev, [postId]: '' }));
     try {
-      const res = await api.toggleLike(postId, token);
+      const currentPost = posts.find(post => post._id === postId);
+      const desiredIsLiked = !currentPost?.likes?.includes(user.id);
+      const res = await api.toggleLike(postId, token, desiredIsLiked);
       const updateLikes = post => {
         const likes = post.likes || [];
         return {
@@ -374,7 +383,10 @@ export default function Discover() {
 
   const handleShare = async (postId, index, isModal = false) => {
     try {
-      const res = await api.sharePost(postId, token);
+      const currentShares = isModal
+        ? selectedPost?.shares || 0
+        : posts[index]?.shares || 0;
+      const res = await api.sharePost(postId, token, currentShares + 1);
       if (isModal) { setSelectedPost(prev => ({ ...prev, shares: res.sharesCount })); }
       else {
         const updatedPosts = [...posts];
@@ -388,7 +400,10 @@ export default function Discover() {
 
   const handleSave = async (postId, index, isModal = false) => {
     try {
-      const res = await api.toggleSave(postId, token);
+      const currentSaved = isModal
+        ? selectedPost?.saves?.includes(user.id)
+        : posts[index]?.saves?.includes(user.id);
+      const res = await api.toggleSave(postId, token, !currentSaved);
       if (isModal) {
         setSelectedPost(prev => ({ ...prev, saves: res.isSaved ? [...(prev.saves || []), user.id] : prev.saves.filter(id => id !== user.id) }));
       } else {
@@ -406,7 +421,19 @@ export default function Discover() {
     setIsSubmittingComment(true);
     setPostActionErrors(prev => ({ ...prev, [postId]: '' }));
     try {
-      const res = await api.addComment(postId, text, token);
+      const offlineComment = {
+        _id: `offline-${crypto.randomUUID()}`,
+        text,
+        user: {
+          _id: user.id || user._id,
+          name: user.name,
+          profileImageUrl: user.profileImageUrl,
+        },
+        createdAt: new Date().toISOString(),
+        likes: [],
+        replies: [],
+      };
+      const res = await api.addComment(postId, text, token, offlineComment);
       const appendComment = post => ({ ...post, comments: [...(post.comments || []), res.comment] });
       setPosts(prev => prev.map(post => post._id === postId ? appendComment(post) : post));
       setSelectedPost(prev => prev?._id === postId ? appendComment(prev) : prev);

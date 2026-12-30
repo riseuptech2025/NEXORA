@@ -86,7 +86,8 @@ export default function AccountSettings() {
         return;
       }
 
-      const response = await api.updateAccount(payload, token);
+      const offlineUser = { ...user, ...payload };
+      const response = await api.updateAccount(payload, token, offlineUser);
       if (response?.user) {
         setUser?.(response.user);
         localStorage.setItem('nexora_user', JSON.stringify(response.user));

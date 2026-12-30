@@ -91,7 +91,7 @@ export default function ShareSheet({ post, token, onClose, onShared }) {
     if (navigator.share) {
       try {
         await navigator.share({ title: 'Nexora post', text, url: postUrl });
-        await api.sharePost(post._id, token).catch(() => {});
+        await api.sharePost(post._id, token, (post.shares || 0) + 1).catch(() => {});
         onShared?.();
         onClose();
       } catch {}
@@ -103,7 +103,7 @@ export default function ShareSheet({ post, token, onClose, onShared }) {
   const handleTarget = async (t) => {
     // bump backend share counter
     try {
-      await api.sharePost(post._id, token);
+      await api.sharePost(post._id, token, (post.shares || 0) + 1);
       onShared?.();
     } catch (e) {
       console.error('Share count failed:', e);

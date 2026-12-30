@@ -1,4 +1,11 @@
 import { compressImage } from './imageCompress';
+import {
+  deleteOfflineQueueItem,
+  getOfflineFeed,
+  getOfflineQueue,
+  putOfflineFeed,
+  queueOfflineRequest,
+} from './offlineStore';
 
 const BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000')
   .replace(/\/+$/, '')
@@ -16,12 +23,98 @@ async function request(path, { method = 'GET', body, token, formData, signal } =
     requestBody = JSON.stringify(body);
   }
 
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers,
-    body: requestBody,
-    signal,
-  });
+  const postsTabMatch = path.match(/^\/api\/social\/posts\?tab=([^&]+)/);
+  const postsTab = postsTabMatch ? decodeURIComponent(postsTabMatch[1]) : null;
+  const postsFeedKey = postsTab
+    ? `posts:${postsTab}:${token ? token.slice(-12) : 'guest'}`
+    : null;
+  const jobDetailMatch = path.match(/^\/api\/social\/jobs\/([^/?]+)$/);
+  const jobDetailKey = jobDetailMatch
+    ? `jobs:detail:${decodeURIComponent(jobDetailMatch[1])}:${token ? token.slice(-12) : 'guest'}`
+    : null;
+  const profileUserMatch = path.match(/^\/api\/social\/user\/([^/?]+)$/);
+  const profilePostsMatch = path.match(/^\/api\/social\/posts\/user\/([^/?]+)$/);
+  const profileRatingsMatch = path.match(/^\/api\/social\/user\/([^/?]+)\/ratings$/);
+  const profileCacheKey = path === '/api/auth/me'
+    ? `profile:me:${token ? token.slice(-12) : 'guest'}`
+    : profileUserMatch
+      ? `profile:user:${decodeURIComponent(profileUserMatch[1])}:${token ? token.slice(-12) : 'guest'}`
+      : profilePostsMatch
+        ? `profile:posts:${decodeURIComponent(profilePostsMatch[1])}:${token ? token.slice(-12) : 'guest'}`
+        : profileRatingsMatch
+          ? `profile:ratings:${decodeURIComponent(profileRatingsMatch[1])}:${token ? token.slice(-12) : 'guest'}`
+          : path === '/api/social/posts/saved/my'
+            ? `profile:saved:${token ? token.slice(-12) : 'guest'}`
+            : path === '/api/social/applications/my'
+              ? `profile:applications:${token ? token.slice(-12) : 'guest'}`
+              : path === '/api/social/blocked'
+                ? `profile:blocked:${token ? token.slice(-12) : 'guest'}`
+                : path === '/api/social/business/my'
+                  ? `profile:business:${token ? token.slice(-12) : 'guest'}`
+                  : null;
+  const eventListMatch = path.match(/^\/api\/events(?:\?(.*))?$/);
+  const eventDetailMatch = path.match(/^\/api\/events\/([^/?]+)$/);
+  const eventRegistrationsMatch = path.match(/^\/api\/events\/([^/?]+)\/registrations$/);
+  const eventCacheKey = eventListMatch
+    ? `events:list:${eventListMatch[1] || ''}:${token ? token.slice(-12) : 'guest'}`
+    : eventDetailMatch
+      ? `events:detail:${decodeURIComponent(eventDetailMatch[1])}:${token ? token.slice(-12) : 'guest'}`
+      : eventRegistrationsMatch
+        ? `events:registrations:${decodeURIComponent(eventRegistrationsMatch[1])}:${token ? token.slice(-12) : 'guest'}`
+        : path.startsWith('/api/events/my/list')
+          ? `events:my:${path.split('?')[1] || ''}:${token ? token.slice(-12) : 'guest'}`
+          : null;
+  const conversationsMatch = path.match(/^\/api\/chat\/conversations\?tab=([^&]+)/);
+  const chatMessagesMatch = path.match(/^\/api\/chat\/([^/?]+)\/messages$/);
+  const chatCacheKey = conversationsMatch
+    ? `chat:conversations:${decodeURIComponent(conversationsMatch[1])}:${token ? token.slice(-12) : 'guest'}`
+    : chatMessagesMatch
+      ? `chat:messages:${decodeURIComponent(chatMessagesMatch[1])}:${token ? token.slice(-12) : 'guest'}`
+      : null;
+  const cacheKey = postsFeedKey ||
+    (path === '/api/social/jobs'
+      ? `jobs:list:${token ? token.slice(-12) : 'guest'}`
+      : jobDetailKey || profileCacheKey || eventCacheKey || chatCacheKey);
+
+  const offlineResult = arguments[1]?.offlineResult;
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  if (isOffline && method !== 'GET' && offlineResult !== undefined) {
+    await queueOfflineRequest({
+      url: path,
+      method,
+      body: body ?? null,
+      token: token ?? null,
+      operation: arguments[1]?.offlineOperation ?? 'discover-action',
+    });
+    return offlineResult;
+  }
+
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      body: requestBody,
+      signal,
+    });
+  } catch (error) {
+    if (cacheKey && method === 'GET') {
+      const cachedResponse = await getOfflineFeed(cacheKey);
+      if (cachedResponse !== undefined) return cachedResponse;
+    }
+    if (isOffline && method !== 'GET' && offlineResult !== undefined) {
+      await queueOfflineRequest({
+        url: path,
+        method,
+        body: body ?? null,
+        token: token ?? null,
+        operation: arguments[1]?.offlineOperation ?? 'discover-action',
+      });
+      return offlineResult;
+    }
+    throw error;
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -33,7 +126,38 @@ async function request(path, { method = 'GET', body, token, formData, signal } =
       error.data = data;
       throw error;
   }
+  if (cacheKey && method === 'GET') {
+    await putOfflineFeed(cacheKey, data);
+  }
   return data;
+}
+
+export async function syncOfflineQueue() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const queue = await getOfflineQueue();
+  for (const item of queue) {
+    const headers = {};
+    if (item.token) headers.Authorization = `Bearer ${item.token}`;
+    if (item.body !== null) headers['Content-Type'] = 'application/json';
+    try {
+      const response = await fetch(`${BASE}${item.url}`, {
+        method: item.method,
+        headers,
+        body: item.body === null ? undefined : JSON.stringify(item.body),
+      });
+      if (response.ok) {
+        await deleteOfflineQueueItem(item.id);
+      }
+    } catch {
+      return;
+    }
+  }
+  window.dispatchEvent(new Event('nexora-offline-sync'));
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', syncOfflineQueue);
+  window.addEventListener('load', syncOfflineQueue);
 }
 
 export const api = {
@@ -59,8 +183,14 @@ export const api = {
     request(`/api/auth/username/check?u=${encodeURIComponent(username)}`, { token }),
   usernameSuggestions: (query, token) =>
     request(`/api/auth/username/suggestions?q=${encodeURIComponent(query)}`, { token }),
-  updateAccount: (data, token) =>
-    request('/api/auth/account', { method: 'PUT', body: data, token }),
+  updateAccount: (data, token, offlineUser) =>
+    request('/api/auth/account', {
+      method: 'PUT',
+      body: data,
+      token,
+      offlineResult: { user: offlineUser },
+      offlineOperation: 'update-account',
+    }),
   me: (token) => request('/api/auth/me', { token }),
   khaltiInitiate: (amount, token) =>
     request('/api/wallet/khalti/initiate', { method: 'POST', body: { amount }, token }),
@@ -117,8 +247,19 @@ export const api = {
   getUserPosts: (id, token) => request(`/api/social/posts/user/${id}`, { token }),
   getNotifications: (token) => request('/api/social/notifications', { token }),
   markNotificationsRead: (token) => request('/api/social/notifications/read', { method: 'PUT', token }),
-  toggleLike: (id, token) => request(`/api/social/posts/${id}/like`, { method: 'PUT', token }),
-  addComment: (id, text, token) => request(`/api/social/posts/${id}/comment`, { method: 'POST', body: { text }, token }),
+  toggleLike: (id, token, offlineIsLiked) => request(`/api/social/posts/${id}/like`, {
+    method: 'PUT',
+    token,
+    offlineResult: { isLiked: offlineIsLiked },
+    offlineOperation: 'toggle-like',
+  }),
+  addComment: (id, text, token, offlineComment) => request(`/api/social/posts/${id}/comment`, {
+    method: 'POST',
+    body: { text },
+    token,
+    offlineResult: { comment: offlineComment },
+    offlineOperation: 'add-comment',
+  }),
   toggleCommentLike: (postId, commentId, token) =>
     request(`/api/social/posts/${postId}/comments/${commentId}/like`, { method: 'PUT', token }),
   replyToComment: (postId, commentId, text, token) =>
@@ -127,15 +268,31 @@ export const api = {
     request(`/api/social/posts/${postId}/comments/${commentId}`, { method: 'DELETE', token }),
   deleteCommentReply: (postId, commentId, replyId, token) =>
     request(`/api/social/posts/${postId}/comments/${commentId}/replies/${replyId}`, { method: 'DELETE', token }),
-  sharePost: (id, token) => request(`/api/social/posts/${id}/share`, { method: 'PUT', token }),
-  toggleSave: (id, token) => request(`/api/social/posts/${id}/save`, { method: 'PUT', token }),
+  sharePost: (id, token, offlineSharesCount) => request(`/api/social/posts/${id}/share`, {
+    method: 'PUT',
+    token,
+    offlineResult: { sharesCount: offlineSharesCount },
+    offlineOperation: 'share-post',
+  }),
+  toggleSave: (id, token, offlineIsSaved) => request(`/api/social/posts/${id}/save`, {
+    method: 'PUT',
+    token,
+    offlineResult: { isSaved: offlineIsSaved },
+    offlineOperation: 'toggle-save',
+  }),
   updatePostVisibility: (postId, visibility, token) =>
     request(`/api/social/posts/${postId}/visibility`, {
       method: 'PATCH',
       body: { visibility },
       token,
     }),
-  updateSettings: (settings, token) => request('/api/social/settings', { method: 'PUT', body: { settings }, token }),
+  updateSettings: (settings, token) => request('/api/social/settings', {
+    method: 'PUT',
+    body: { settings },
+    token,
+    offlineResult: { settings },
+    offlineOperation: 'update-settings',
+  }),
   getBlockedUsers: (token) => request('/api/social/blocked', { token }),
   blockUser: (id, token) => request(`/api/social/block/${id}`, { method: 'POST', token }),
   unblockUser: (id, token) => request(`/api/social/block/${id}`, { method: 'DELETE', token }),
@@ -181,7 +338,14 @@ export const api = {
     request(`/api/social/stories/user/${userId}`, { token }),
   getStoryById: (id, token) => request(`/api/social/stories/${id}`, { token }),
   getNetwork: (token) => request('/api/social/network', { token }),
-  updateProfile: (data, token) => request('/api/auth/update-profile', { method: 'PUT', body: data, token }),
+  updateProfile: (data, token, offlineUser) =>
+    request('/api/auth/update-profile', {
+      method: 'PUT',
+      body: data,
+      token,
+      offlineResult: { user: offlineUser },
+      offlineOperation: 'update-profile',
+    }),
 
   createStoryUploadSignature: (mediaType, token, folder = 'nexora_stories') =>
     request('/api/social/stories/upload-signature', {

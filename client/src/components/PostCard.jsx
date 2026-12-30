@@ -165,7 +165,7 @@ export default function PostCard({
     setLikes(next);
     sync({ likes: next });
     try {
-      const res = await api.toggleLike(post._id, token);
+      const res = await api.toggleLike(post._id, token, !isLiked);
       if (typeof res?.isLiked === 'boolean' && res.isLiked !== !isLiked) {
         setLikes(
           res.isLiked
@@ -194,7 +194,7 @@ export default function PostCard({
     setSaves(next);
     sync({ saves: next });
     try {
-      await api.toggleSave(post._id, token);
+      await api.toggleSave(post._id, token, !isSaved);
     } catch (err) {
       setSaves(prev);
       sync({ saves: prev });
@@ -212,7 +212,19 @@ export default function PostCard({
     if (!text || submitting) return;
     setSubmitting(true);
     try {
-      const res = await api.addComment(post._id, text, token);
+      const offlineComment = {
+        _id: `offline-${crypto.randomUUID()}`,
+        text,
+        user: {
+          _id: userId,
+          name: currentUser?.name || 'You',
+          profileImageUrl: currentUser?.profileImageUrl,
+        },
+        createdAt: new Date().toISOString(),
+        likes: [],
+        replies: [],
+      };
+      const res = await api.addComment(post._id, text, token, offlineComment);
       const added =
         res?.comment || {
           user: { _id: userId, name: currentUser?.name || 'You' },
